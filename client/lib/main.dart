@@ -1,0 +1,18 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'app.dart';
+import 'core/router/app_router.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final container = ProviderContainer();
+  // 启动前读取本地会话,保证首帧路由守卫拿到准确状态。
+  await container.read(sessionControllerProvider.notifier).bootstrap();
+  runApp(
+    UncontrolledProviderScope(
+      container: container,
+      child: const RippleApp(),
+    ),
+  );
+}

@@ -1,0 +1,27 @@
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :compileKotlin FAILED
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:70:27 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:70:60 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:70:92 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:130:31 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:130:65 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:123:33 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:123:72 Unresolved reference 'eq'.
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':compileKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 14s
+1 actionable task: 1 executed

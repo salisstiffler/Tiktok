@@ -1,0 +1,136 @@
+Downloading https://services.gradle.org/distributions/gradle-8.10.2-bin.zip
+.............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%.............90%.............100%
+
+Welcome to Gradle 8.10.2!
+
+Here are the highlights of this release:
+ - Support for Java 23
+ - Faster configuration cache
+ - Better configuration cache reports
+
+For more details see https://docs.gradle.org/8.10.2/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :compileKotlin
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/Application.kt:13:35 Unresolved reference 'monitor'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:46:20 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:57:57 Unresolved reference 'plus' for operator '+'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:60:16 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:64:29 Unresolved reference 'deleteWhere'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:65:27 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:65:60 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:65:92 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:69:57 Unresolved reference 'minus' for operator '-'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:72:16 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:76:22 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:87:61 Unresolved reference 'plus' for operator '+'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:90:18 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:95:19 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:96:17 Argument type mismatch: actual type is 'java.math.BigInteger', but 'org.jetbrains.exposed.sql.Op<kotlin.Boolean>' was expected.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:96:42 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:103:20 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:111:65 Unresolved reference 'plus' for operator '+'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:114:16 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:118:33 Unresolved reference 'deleteWhere'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:119:31 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:119:65 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:123:65 Unresolved reference 'minus' for operator '-'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:126:16 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:131:23 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:131:61 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:150:67 Unresolved reference 'plus' for operator '+'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:154:67 Unresolved reference 'plus' for operator '+'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:165:32 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:169:27 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:170:17 Argument type mismatch: actual type is 'java.math.BigInteger', but 'org.jetbrains.exposed.sql.Op<T>' was expected.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:170:47 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:174:22 Not enough information to infer type argument for 'K'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:174:46 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:174:46 Not enough information to infer type argument for 'R'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:174:50 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:175:22 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:178:18 Unresolved reference 'orderBy'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/InteractionRepository.kt:180:24 Unresolved reference 'it'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:45:29 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:48:29 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:51:29 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:54:29 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:93:21 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:93:65 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:106:65 Unresolved reference 'plus' for operator '+'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:109:63 Unresolved reference 'plus' for operator '+'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:114:56 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:114:68 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:115:31 Unresolved reference 'deleteWhere'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:116:33 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:116:72 Unresolved reference 'eq'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:120:65 Unresolved reference 'minus' for operator '-'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:123:63 Unresolved reference 'minus' for operator '-'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:130:17 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:134:39 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:138:17 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/UserRepository.kt:142:39 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:49:30 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:82:16 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:82:55 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:89:21 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:89:63 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:97:18 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:97:25 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:98:47 Unresolved reference 'or'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:99:50 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:103:27 'fun FieldSet.select(where: Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:113:14 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:117:23 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:117:23 Not enough information to infer type argument for 'T'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:118:50 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:120:18 Not enough information to infer type argument for 'K'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:120:51 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:120:51 Not enough information to infer type argument for 'R'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:120:55 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:121:18 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:121:25 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:122:44 Unresolved reference 'or'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:123:47 Unresolved reference 'and'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:128:14 Unresolved reference 'orderBy'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:130:20 Unresolved reference 'it'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:150:53 Unresolved reference 'plus' for operator '+'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:156:59 Unresolved reference 'plus' for operator '+'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/repositories/VideoRepository.kt:162:61 Unresolved reference 'plus' for operator '+'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/InteractionRoutes.kt:14:36 Unresolved reference 'RouteContext'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/InteractionRoutes.kt:15:5 Unresolved reference 'call'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/InteractionRoutes.kt:15:28 Unresolved reference 'toLongOrNull'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/Routing.kt:26:35 Unresolved reference 'queryParam'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/Routing.kt:44:5 Unresolved reference 'queryParameters'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/Routing.kt:44:31 Unresolved reference 'toIntOrNull'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/Routing.kt:47:5 Unresolved reference 'queryParameters'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/Routing.kt:47:5 Return type mismatch: expected 'kotlin.String?', actual 'kotlin.text.MatchGroup?'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/Routing.kt:47:44 Unresolved reference 'isNotBlank'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/UserRoutes.kt:15:36 Unresolved reference 'RouteContext'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/UserRoutes.kt:16:5 Unresolved reference 'call'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/UserRoutes.kt:16:28 Unresolved reference 'toLongOrNull'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/VideoRoutes.kt:13:37 Unresolved reference 'RouteContext'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/VideoRoutes.kt:14:5 Unresolved reference 'call'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/routes/VideoRoutes.kt:14:28 Unresolved reference 'toLongOrNull'.
+e: file:///E:/ppx/server/src/main/kotlin/com/ripple/server/services/AuthService.kt:78:27 'fun FieldSet.select(where: SqlExpressionBuilder.() -> Op<Boolean>): Query' is deprecated. As part of SELECT DSL design changes, this will be removed in future releases.
+
+> Task :compileKotlin FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':compileKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 5m 8s
+1 actionable task: 1 executed
+EXIT: 1

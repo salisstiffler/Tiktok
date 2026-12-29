@@ -1,0 +1,242 @@
+package com.ripple.server.domain
+
+import kotlinx.serialization.Serializable
+
+// ---------- 统一响应包裹(见 docs/ai-knowledge-base/api-spec.md) ----------
+
+@Serializable
+data class ApiResponse<T>(
+    val code: Int = 0,
+    val message: String = "ok",
+    val data: T? = null,
+) {
+    companion object {
+        fun <T> success(data: T): ApiResponse<T> = ApiResponse(code = 0, message = "ok", data = data)
+        fun error(code: Int, message: String): ApiResponse<Nothing> = ApiResponse(code = code, message = message, data = null)
+    }
+}
+
+@Serializable
+data class PageDto<T>(
+    val items: List<T>,
+    val nextCursor: String? = null,
+)
+
+// ---------- 认证 ----------
+
+@Serializable
+data class TokenPair(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresIn: Long,
+)
+
+@Serializable
+data class RegisterRequest(val email: String, val password: String)
+
+@Serializable
+data class LoginRequest(val identifier: String, val password: String)
+
+@Serializable
+data class SmsSendRequest(val phone: String, val scene: String = "login")
+
+@Serializable
+data class SmsLoginRequest(val phone: String, val code: String)
+
+@Serializable
+data class RefreshRequest(val refreshToken: String)
+
+// ---------- 用户 ----------
+
+@Serializable
+data class UserDto(
+    val id: String,
+    val username: String,
+    val nickname: String,
+    val avatarUrl: String? = null,
+    val bio: String = "",
+    val followerCount: Long = 0,
+    val followingCount: Long = 0,
+    val isFollowed: Boolean = false,
+)
+
+@Serializable
+data class UpdateProfileRequest(
+    val nickname: String? = null,
+    val bio: String? = null,
+    val avatarUrl: String? = null,
+)
+
+// ---------- 视频 ----------
+
+@Serializable
+data class VideoAssetDto(
+    val variant: String,
+    val playlistUrl: String,
+    val width: Int,
+    val height: Int,
+    val bitrateKbps: Int,
+)
+
+@Serializable
+data class VideoDto(
+    val id: String,
+    val author: UserDto,
+    val description: String,
+    val status: String,
+    val durationMs: Long,
+    val coverUrl: String? = null,
+    val likeCount: Long = 0,
+    val commentCount: Long = 0,
+    val shareCount: Long = 0,
+    val favoriteCount: Long = 0,
+    val createdAt: Long,
+    val assets: List<VideoAssetDto> = emptyList(),
+    val isLiked: Boolean = false,
+    val isFavorited: Boolean = false,
+)
+
+@Serializable
+data class VideoStatusDto(val videoId: String, val status: String)
+
+// ---------- 上传管线(阶段 2) ----------
+
+@Serializable
+data class UploadIntentRequest(
+    val sizeBytes: Long,
+    val contentType: String = "video/mp4",
+    val durationMs: Long? = null,
+)
+
+@Serializable
+data class UploadIntentDto(
+    val uploadId: Long,
+    val objectKey: String,
+    val uploadUrl: String,
+    val expiresAt: Long,
+    val maxDurationMs: Long,
+)
+
+@Serializable
+data class CompleteUploadRequest(
+    val uploadId: Long,
+    val description: String = "",
+)
+
+@Serializable
+data class CompleteUploadDto(
+    // 64 位 ID 以字符串下发:JSON number 在 JS 客户端有精度丢失风险(与 VideoStatusDto 一致)
+    val videoId: String,
+    val status: String,
+)
+
+// ---------- 评论 ----------
+
+@Serializable
+data class CommentDto(
+    val id: String,
+    val videoId: String,
+    val author: UserDto,
+    val parentId: String? = null,
+    val content: String,
+    val likeCount: Long = 0,
+    val replyCount: Long = 0,
+    val createdAt: Long,
+)
+
+@Serializable
+data class CreateCommentRequest(val content: String, val parentId: String? = null)
+
+@Serializable
+data class ReportRequest(
+    val targetType: String,
+    val targetId: String,
+    val reason: String,
+)
+
+// ---------- 私信(阶段 5) ----------
+
+@Serializable
+data class ConversationDto(
+    val id: String,
+    val type: String,
+    val peer: UserDto? = null,
+    val lastMessage: String? = null,
+    val unreadCount: Long = 0,
+    val updatedAt: Long = 0,
+)
+
+@Serializable
+data class SendMessageRequest(val contentType: String = "text", val content: String)
+
+@Serializable
+data class CreateConversationRequest(val peerId: String)
+
+@Serializable
+data class MessageDto(
+    val id: String,
+    val conversationId: String,
+    val senderId: String,
+    val contentType: String,
+    val content: String,
+    val createdAt: Long,
+)
+
+// ---------- 搜索与话题(阶段 4) ----------
+
+@Serializable
+data class HashtagDto(
+    val tag: String,
+    val videoCount: Long,
+)
+
+@Serializable
+data class SearchSuggestDto(
+    val type: String, // hashtag | user | video
+    val text: String,
+)
+
+// ---------- 直播(阶段 6,开发模式) ----------
+
+@Serializable
+data class LiveDto(
+    val id: String,
+    val anchor: UserDto,
+    val title: String,
+    val status: String,
+    val viewerCount: Long,
+    val likeCount: Long,
+    val streamKey: String? = null, // 仅开播者可见
+    val rtmpUrl: String? = null,
+    val playUrl: String? = null,
+    val startedAt: Long,
+    val endedAt: Long? = null,
+)
+
+@Serializable
+data class CreateLiveRequest(val title: String)
+
+@Serializable
+data class LiveEventRequest(val type: String, val count: Long = 1)
+
+/** 直播间详情响应:直播信息 + 当前在线人数(避免 Map<String, Any> 序列化歧义)。 */
+@Serializable
+data class LiveDetailDto(
+    val live: LiveDto,
+    val viewers: Long,
+)
+
+// ---------- 通知(阶段 7) ----------
+
+@Serializable
+data class NotificationDto(
+    val id: String,
+    val type: String, // like | comment | follow | system
+    val actor: UserDto,
+    val targetType: String? = null,
+    val targetId: String? = null,
+    val videoId: String? = null,
+    val content: String? = null,
+    val read: Boolean = false,
+    val createdAt: Long,
+)

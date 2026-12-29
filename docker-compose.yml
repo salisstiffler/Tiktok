@@ -1,0 +1,52 @@
+# Ripple 本地开发基础设施:PostgreSQL + Redis + SeaweedFS(S3 兼容对象存储)
+# 启动: docker compose up -d
+# 注:MinIO 官方镜像已从 Docker Hub 下架(pull access denied),开发栈改用 SeaweedFS;
+#     S3 API 兼容,服务端 AppConfig 的 S3_* 配置无需改动。生产环境可换回 MinIO/云 S3。
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ripple-postgres
+    environment:
+      POSTGRES_DB: ripple
+      POSTGRES_USER: ripple
+      POSTGRES_PASSWORD: ripple_dev_only
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ripple -d ripple"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: ripple-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  s3:
+    image: chrislusf/seaweedfs:latest
+    container_name: ripple-s3
+    # all-in-one:master + volume + filer + S3 网关(仅开发用;生产请独立部署)
+    command: server -dir=/data -s3 -s3.port=9000
+    ports:
+      - "9000:9000"   # S3 API(AppConfig.S3_ENDPOINT 指向这里)
+      - "8888:8888"   # filer Web UI(开发调试用)
+    volumes:
+      - s3data:/data
+
+volumes:
+  pgdata:
+  redisdata:
+  s3data:

@@ -1,0 +1,109 @@
+# API 契约 (v1)
+
+统一响应包裹:`{ "code": 0, "message": "ok", "data": ... }`
+认证:除标注公开外,均需 `Authorization: Bearer <access_token>`。
+分页:游标 `?cursor=<opaque>&limit=<1..50>`,响应含 `nextCursor`。
+**ID 约定:所有 64 位 ID 在 JSON 中序列化为字符串**(客户端按字符串解析)。
+部分列表接口(评论、会话、消息、搜索)的 `data` 为**裸数组**;通知/Feed 为 `{items, nextCursor}` 分页对象。
+
+## Health(公开)
+- `GET /health` → `{ "status": "ok", "version": "..." }`
+
+## 认证 /api/v1/auth
+- `POST /auth/sms/send` `{phone, scene}` → 发送验证码(占位)
+- `POST /auth/sms/login` `{phone, code}` → token 对(新用户自动注册;占位)
+- `POST /auth/register` `{email, username, password}` → `{accessToken, refreshToken, user}`
+- `POST /auth/login` `{identifier, password}` → 同上(identifier = 邮箱或用户名)
+- `POST /auth/refresh` `{refreshToken}` → 新 token 对(refresh 轮换)
+- `POST /auth/logout` → 作废当前 refresh token
+- `GET /auth/me` → 当前用户
+
+## 用户 /api/v1/users
+- `GET /users/me` → 当前用户资料
+- `PATCH /users/me` `{nickname?, bio?, avatarUrl?}`(客户端"编辑资料")
+- `GET /users/{id}` → 公开资料 + `isFollowed`
+- `GET /users/{id}/videos?cursor&limit` → 其已发布视频
+- `POST /users/{id}/follow` / `DELETE /users/{id}/follow`(幂等)
+- `GET /users/{id}/followers` / `following`
+
+## 视频 /api/v1/videos
+- `POST /videos/upload-intent` `{filename, sizeBytes, contentType}` → `{videoId, uploadUrl, ...}`
+- `PUT /videos/upload/{id}`(原始字节直传,开发模式;生产建议预签名分片)
+- `POST /videos/complete` `{videoId, description?, hashtags[]?, durationMs?}` → `{status: "processing"}`
+- `GET /videos/{id}` → 元数据 + 播放地址(published 后 `videos/{id}/720p.mp4` + `cover.jpg`)
+- `GET /videos/{id}/status` → `{status}`(客户端轮询转码结果)
+- `POST /videos/{id}/share` → 分享计数 +1
+- `DELETE /videos/{id}`(仅作者)
+- 媒体文件:`GET /media/{...}`(支持 Range;`HEAD` 单独注册,Ktor get() 不处理 HEAD)
+
+## Feed /api/v1/feed
+- `GET /feed/following?cursor&limit` → 关注流(需登录)
+- `GET /feed/for-you?cursor&limit` → 推荐流
+- `GET /feed/trending?limit` → 热门榜(公开,无需登录)
+
+## 互动 /api/v1/interactions
+- `POST /videos/{id}/like` / `DELETE`(幂等,返回最新计数)
+- `POST /videos/{id}/favorite` / `DELETE`
+- `GET /videos/{id}/comments?cursor&limit` → **data 为裸数组**(顶级评论 + 回复)
+- `POST /videos/{id}/comments` `{content, parentId?}`
+- `DELETE /comments/{id}`(评论作者或视频作者)
+- `POST /comments/{id}/like` / `DELETE`
+- `POST /reports` `{targetType, targetId, reason}`
+
+## 搜索与话题 /api/v1(阶段 4)
+- `GET /search/videos?q=&cursor&limit` → 视频搜索结果(**data 裸数组**,描述关键词匹配,热度排序)
+- `GET /search/users?q=&limit` → 用户搜索(**data 裸数组**)
+- `GET /search/suggest?q=` → 搜索建议(话题前缀 + 用户)
+- `GET /hashtags/popular?limit` → 热门话题榜 `[{tag, videoCount}]`
+- `GET /hashtags/{tag}/videos?limit` → 话题页视频(**data 裸数组**)
+- 话题在视频 complete 时从描述解析(`#标签`,不区分大小写)写入 hashtags/video_tags 表
+
+## 私信 /api/v1(阶段 5)
+- `GET /conversations?limit` → 会话列表(**data 裸数组**:`{id, type, peer, lastMessage, unreadCount, updatedAt}`;新会话 `updatedAt=0` 客户端显示为空)
+- `POST /conversations` `{peerId}` → 创建/复用 DM 会话(幂等;不能与自己聊天 → 1001)
+- `GET /conversations/{id}/messages?limit&before=<messageId>` → 消息列表(**data 裸数组**)
+- `POST /conversations/{id}/messages` `{contentType, content}` → 发送(REST 兜底;实时走 WS)
+- `POST /conversations/{id}/read` → 已读回执
+- **WebSocket**:`/api/v1/ws/chat?token=<accessToken>`(鉴权用查询参数,JWT 插件不适用于 WS 握手)
+  - 连上即收:`{"type":"connected","data":{"userId":"..."}}`
+  - 客户端 → 服务端:`{"type":"send","conversationId":"...","content":"...","contentType":"text"}` 或 `{"type":"ping"}`
+  - 服务端 → 客户端:`{"type":"message","data":{...}}`(含多端回显,客户端按消息 id 去重)/ `{"type":"pong"}` / `{"type":"error","data":{"message":"..."}}`
+  - 客户端心跳 25s;断线指数退避重连 2/5/10/20/30s
+
+## 直播 /api/v1/live(阶段 6,开发模式占位)
+- `GET /live/squares?limit` → 直播广场(不含推流参数)
+- `POST /live` `{title}` → `{id, anchor, title, status:"living", viewerCount, likeCount, streamKey, rtmpUrl, playUrl, startedAt}`(**仅此处返回推流参数,仅主播可见**)
+  - 约定:`rtmpUrl = rtmp://<host>:1935/live/{streamKey}`,`playUrl = http://<host>:8088/live/{streamKey}.flv`(对接 SRS 后可用 OBS 推流/HTTP-FLV 拉流)
+- `GET /live/{id}` → `{live, viewers}`(在线人数;进入 +1)
+- `POST /live/{id}/events` `{type: "like"|"gift", count?}` → 返回最新 `{viewers, likeCount}`
+- `POST /live/{id}/end`(仅主播;结束后广场不再展示)
+
+## 通知 /api/v1/notifications(阶段 7)
+- `GET /notifications?cursor&limit&type=` → `{items: [{id, type, actor, targetType, targetId, videoId?, content, read, createdAt}], nextCursor}`
+- `GET /notifications/unread-count` → `{count}`
+- `POST /notifications/{id}/read` → 单条已读
+- `POST /notifications/read-all` → 全部已读
+- 通知触发:点赞视频 / 评论视频 / 被关注(写入 notifications 表,客户端收件箱铃铛展示角标)
+
+## 错误码约定(节选)
+| code | 含义 |
+|---|---|
+| 0 | 成功 |
+| 1001 | 参数错误 |
+| 1002 | 未认证 |
+| 1003 | 无权限 |
+| 1004 | 资源不存在 |
+| 1005 | 重复操作(幂等冲突) |
+| 1006 | 触发限流 |
+| 2001 | 验证码错误或过期 |
+| 2002 | 账号封禁 |
+| 3001 | 上传会话过期 |
+| 3002 | 视频审核未通过 |
+| 5000 | 内部错误 |
+| 5001 | 未实现(占位接口) |
+
+## 实现注意(Ktor 3 / 已踩坑)
+- **CORS**:Ktor 3 内置 Cors 插件会破坏 OPTIONS 预检(裸 403)。现方案:不用插件,`DefaultHeaders` 固定 `Access-Control-Allow-Origin: *` + 路由根 `options("{...}")` 回显 Origin/Methods/Headers。
+- WebSocket 路由注册在 `authenticate` 块**之外**(JWT 插件不处理 WS 握手),token 手动校验。
+- `GET /api/v1/videos` 列表端点**不存在**(404 属预期);单视频用 `GET /videos/{id}`。
+- 媒体 Range 请求:通配符参数从 `request.local.uri` 解析(Ktor 3 `{...}` 经 `call.parameters` 取值异常)。

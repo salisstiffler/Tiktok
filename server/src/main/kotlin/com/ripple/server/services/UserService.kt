@@ -1,0 +1,77 @@
+package com.ripple.server.services
+
+import com.ripple.server.domain.PageDto
+import com.ripple.server.domain.UpdateProfileRequest
+import com.ripple.server.domain.UserDto
+import com.ripple.server.domain.VideoDto
+import com.ripple.server.domain.BadRequestException
+import com.ripple.server.domain.ForbiddenException
+import com.ripple.server.domain.NotFoundException
+import com.ripple.server.repositories.InteractionRepository
+import com.ripple.server.repositories.UserRepository
+import com.ripple.server.repositories.VideoRepository
+
+class UserService(
+    private val users: UserRepository,
+    private val videos: VideoRepository,
+    private val interactions: InteractionRepository,
+    private val notifications: NotificationService? = null,
+) {
+
+    fun profile(id: Long, viewerId: Long?): UserDto {
+        val user = users.findById(id) ?: throw NotFoundException("user not found")
+        val isFollowed = viewerId != null && viewerId != id && users.isFollowing(viewerId, id)
+        return user.toDto(isFollowed)
+    }
+
+    fun updateProfile(userId: Long, request: UpdateProfileRequest) {
+        request.nickname?.let {
+            require(it.isNotBlank() && it.length <= 64) { "nickname must be 1-64 characters" }
+        }
+        request.bio?.let { require(it.length <= 500) { "bio too long (max 500)" } }
+        users.updateProfile(userId, request.nickname, request.bio, request.avatarUrl)
+    }
+
+    fun follow(viewerId: Long, targetId: Long) {
+        if (viewerId == targetId) throw BadRequestException("cannot follow yourself")
+        val target = users.findById(targetId) ?: throw NotFoundException("user not found")
+        if (!users.isFollowing(viewerId, targetId)) {
+            users.follow(viewerId, targetId)
+            // 阶段 7:被关注者收到"新粉丝"通知
+            notifications?.notifyIfNeeded(
+                recipientId = target.id,
+                actorId = viewerId,
+                type = "follow",
+                targetType = "user",
+                targetId = viewerId,
+            )
+        }
+        // TODO(阶段3): 埋点 Follows 事件 → 推荐特征
+    }
+
+    fun unfollow(viewerId: Long, targetId: Long) {
+        users.unfollow(viewerId, targetId)
+    }
+
+    fun followers(userId: Long, limit: Int): PageDto<UserDto> {
+        val rows = users.listFollowers(userId, limit)
+        return PageDto(rows.map { it.toDto() }, null)
+    }
+
+    fun following(userId: Long, limit: Int): PageDto<UserDto> {
+        val rows = users.listFollowing(userId, limit)
+        return PageDto(rows.map { it.toDto() }, null)
+    }
+
+    fun videosOf(userId: Long, viewerId: Long?, limit: Int): PageDto<VideoDto> {
+        val rows = videos.listByAuthor(userId, limit)
+        val author = users.findById(userId)?.toDto() ?: throw NotFoundException("user not found")
+        val items = rows.map { row ->
+            row.toDto(
+                author = author,
+                isLiked = viewerId != null && interactions.isLiked(viewerId, "video", row.id),
+            )
+        }
+        return PageDto(items, null)
+    }
+}

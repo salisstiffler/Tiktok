@@ -1,0 +1,53 @@
+package com.ripple.server.services
+
+import com.ripple.server.config.AppConfig
+import com.ripple.server.plugins.ChatGateway
+import com.ripple.server.repositories.LiveRepository
+import com.ripple.server.repositories.MessageRepository
+import com.ripple.server.repositories.NotificationRepository
+import com.ripple.server.repositories.SearchRepository
+
+/**
+ * 轻量服务定位器:集中构造依赖,路由层只持有它。
+ * 阶段 2 引入 Koin 后替换为声明式 DI(见 ADR-002 的演进计划)。
+ */
+class AppServices(config: AppConfig) {
+    /** 供 WebSocket 鉴权等复用(与 HTTP 层同一密钥/签发方)。 */
+    val appConfig = config
+
+    val userRepository = com.ripple.server.repositories.UserRepository()
+    val videoRepository = com.ripple.server.repositories.VideoRepository()
+    val interactionRepository = com.ripple.server.repositories.InteractionRepository()
+    val uploadRepository = com.ripple.server.repositories.UploadRepository()
+
+    // 阶段 2:对象存储 + 上传管线 + 转码 Worker
+    val s3Storage = com.ripple.server.storage.S3Storage(config)
+    val uploadService = UploadService(config, uploadRepository, videoRepository, s3Storage)
+    val transcodeWorker = com.ripple.server.worker.TranscodeWorker(config, videoRepository, s3Storage)
+
+    val authService = AuthService(config, userRepository)
+
+    // 阶段 7:通知(先构造:UserService / InteractionService 需要写入通知)
+    val notificationRepository = NotificationRepository()
+    val notificationService = NotificationService(notificationRepository, userRepository)
+
+    val userService = UserService(userRepository, videoRepository, interactionRepository, notificationService)
+    val videoService = VideoService(videoRepository, userRepository, interactionRepository)
+    val feedService = FeedService(videoRepository, userRepository, interactionRepository)
+    val interactionService = InteractionService(interactionRepository, videoRepository, userRepository, notificationService)
+
+    // 阶段 4:搜索与话题
+    val searchRepository = SearchRepository()
+    val searchService = SearchService(searchRepository, userRepository, videoRepository, feedService)
+
+    // 阶段 5:私信(WebSocket 实时通道)
+    val chatGateway = ChatGateway()
+    val messageRepository = MessageRepository()
+    val messageService = MessageService(messageRepository, userRepository).apply {
+        pushHandler = { recipientId, message -> chatGateway.push(recipientId, message) }
+    }
+
+    // 阶段 6:直播(开发模式占位,真实推拉流见架构文档 §3.6)
+    val liveRepository = LiveRepository()
+    val liveService = LiveService(liveRepository, userRepository)
+}

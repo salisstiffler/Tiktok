@@ -1,0 +1,169 @@
+package com.ripple.server.repositories
+
+import com.ripple.server.db.Follows
+import com.ripple.server.db.Users
+import org.jetbrains.exposed.sql.Op
+import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.SqlExpressionBuilder
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.deleteWhere
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertIgnore
+import org.jetbrains.exposed.sql.lowerCase
+import org.jetbrains.exposed.sql.or
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+
+data class UserRow(
+    val id: Long,
+    val username: String,
+    val phone: String?,
+    val email: String?,
+    val passwordHash: String?,
+    val nickname: String,
+    val avatarUrl: String?,
+    val bio: String,
+    val status: String,
+    val followerCount: Long,
+    val followingCount: Long,
+    val createdAt: Long,
+)
+
+fun ResultRow.toUserRow(): UserRow = UserRow(
+    id = this[Users.id],
+    username = this[Users.username],
+    phone = this[Users.phone],
+    email = this[Users.email],
+    passwordHash = this[Users.passwordHash],
+    nickname = this[Users.nickname],
+    avatarUrl = this[Users.avatarUrl],
+    bio = this[Users.bio],
+    status = this[Users.status],
+    followerCount = this[Users.followerCount],
+    followingCount = this[Users.followingCount],
+    createdAt = this[Users.createdAt],
+)
+
+class UserRepository {
+
+    fun findById(id: Long): UserRow? =
+        transaction { Users.selectAll().where { Users.id eq id }.limit(1).firstOrNull()?.toUserRow() }
+
+    fun findByEmail(email: String): UserRow? =
+        transaction { Users.selectAll().where { Users.email eq email }.limit(1).firstOrNull()?.toUserRow() }
+
+    fun findByPhone(phone: String): UserRow? =
+        transaction { Users.selectAll().where { Users.phone eq phone }.limit(1).firstOrNull()?.toUserRow() }
+
+    fun findByUsername(username: String): UserRow? =
+        transaction { Users.selectAll().where { Users.username eq username }.limit(1).firstOrNull()?.toUserRow() }
+
+    fun create(
+        username: String,
+        nickname: String,
+        email: String? = null,
+        phone: String? = null,
+        passwordHash: String? = null,
+    ): Long {
+        val now = System.currentTimeMillis()
+        return transaction {
+            Users.insert {
+                it[Users.username] = username
+                it[Users.nickname] = nickname
+                it[Users.email] = email
+                it[Users.phone] = phone
+                it[Users.passwordHash] = passwordHash
+                it[Users.bio] = ""
+                it[Users.status] = "active"
+                it[Users.createdAt] = now
+                it[Users.updatedAt] = now
+            }[Users.id]
+        }
+    }
+
+    fun updateProfile(userId: Long, nickname: String?, bio: String?, avatarUrl: String?) {
+        val now = System.currentTimeMillis()
+        transaction {
+            Users.update({ Users.id eq userId }) {
+                if (nickname != null) it[Users.nickname] = nickname
+                if (bio != null) it[Users.bio] = bio
+                if (avatarUrl != null) it[Users.avatarUrl] = avatarUrl
+                it[Users.updatedAt] = now
+            }
+        }
+    }
+
+    fun isFollowing(followerId: Long, followeeId: Long): Boolean =
+        transaction {
+            Follows.selectAll().where { (Follows.followerId eq followerId) and (Follows.followeeId eq followeeId) }
+                .limit(1).firstOrNull() != null
+        }
+
+    /** 幂等:重复关注不报错、不重复计数。 */
+    fun follow(followerId: Long, followeeId: Long) = transaction {
+        val inserted = Follows.insertIgnore {
+            it[Follows.followerId] = followerId
+            it[Follows.followeeId] = followeeId
+            it[Follows.createdAt] = System.currentTimeMillis()
+        }
+        if (inserted.insertedCount > 0) {
+            Users.update({ Users.id eq followerId }) {
+                with(SqlExpressionBuilder) {
+                    it[Users.followingCount] = Users.followingCount + 1L
+                }
+            }
+            Users.update({ Users.id eq followeeId }) {
+                with(SqlExpressionBuilder) {
+                    it[Users.followerCount] = Users.followerCount + 1L
+                }
+            }
+        }
+    }
+
+    fun unfollow(followerId: Long, followeeId: Long) = transaction {
+        val deleted = Follows.deleteWhere {
+            Op.build {
+                (Follows.followerId eq followerId) and (Follows.followeeId eq followeeId)
+            }
+        }
+        if (deleted > 0) {
+            Users.update({ Users.id eq followerId }) {
+                with(SqlExpressionBuilder) {
+                    it[Users.followingCount] = Users.followingCount - 1L
+                }
+            }
+            Users.update({ Users.id eq followeeId }) {
+                with(SqlExpressionBuilder) {
+                    it[Users.followerCount] = Users.followerCount - 1L
+                }
+            }
+        }
+        deleted
+    }
+
+    /** 用户搜索(阶段 4):username/nickname 模糊匹配,仅活跃账号。 */
+    fun search(query: String, limit: Int): List<UserRow> = transaction {
+        val like = "%${query.replace("%", "\\%").replace("_", "\\_")}%"
+        Users.selectAll().where {
+            (((Users.username.lowerCase() like like) or (Users.nickname.lowerCase() like like))
+                and (Users.status eq "active"))
+        }.limit(limit).map { it.toUserRow() }
+    }
+
+    fun listFollowers(userId: Long, limit: Int): List<UserRow> = transaction {
+        Follows.selectAll().where { Follows.followeeId eq userId }
+            .orderBy(Follows.createdAt to org.jetbrains.exposed.sql.SortOrder.DESC)
+            .limit(limit)
+            .map { it[Follows.followerId] }
+            .mapNotNull { id -> Users.selectAll().where { Users.id eq id }.limit(1).firstOrNull()?.toUserRow() }
+    }
+
+    fun listFollowing(userId: Long, limit: Int): List<UserRow> = transaction {
+        Follows.selectAll().where { Follows.followerId eq userId }
+            .orderBy(Follows.createdAt to org.jetbrains.exposed.sql.SortOrder.DESC)
+            .limit(limit)
+            .map { it[Follows.followeeId] }
+            .mapNotNull { id -> Users.selectAll().where { Users.id eq id }.limit(1).firstOrNull()?.toUserRow() }
+    }
+}

@@ -1,0 +1,36 @@
+# Dart/Flutter
+client/.dart_tool/
+client/.flutter-plugins
+client/.flutter-plugins-dependencies
+client/build/
+client/.pub-cache/
+client/pubspec.lock
+client/android/.gradle/
+client/ios/Pods/
+client/ios/.symlinks/
+
+# Kotlin/Gradle
+server/.gradle/
+server/build/
+server/*/build/
+server/local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# 环境与密钥(严禁提交)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# 系统与构建产物
+.DS_Store
+Thumbs.db
+*.log
+dist/
