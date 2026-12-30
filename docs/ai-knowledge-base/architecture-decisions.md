@@ -72,3 +72,17 @@
 - 背景: 商用短视频平台的合规底线。
 - 决策: 上传即入审核队列,机审(第三方内容安全 API)通过才 published;举报→人审队列→处置 SLA。
 - 后果: 发布有审核延迟(热门内容可先审后推);审核后台为独立 Web(后期)。
+
+## ADR-013: 分段拍摄复用单段上传会话,拼接放在 complete-segment 同步完成
+- 背景: 阶段 8a 需要"分段拍"(多段录制/多文件 → 一条视频)。候选方案:
+  a) 新增分段会话表 + 独立上传管线;b) 复用现有 video_uploads 会话,每段一个会话,
+  complete 时按序拼接。
+- 决策: 选 b)。每段走既有 `upload-intent → PUT → (pending)` 流程(限流/过期/状态机零改动,
+  **无需数据库迁移**);新增 `POST /videos/complete-segment {uploadIds[], description}`:
+  按序校验会话与 S3 对象 → 下载全部段 → FFmpeg concat demuxer 拼接(优先 `-c copy` 无损,
+  段间编码参数不一致时自动回退重编码 libx264/aac)→ 上传为单一源对象 → 建视频(processing)
+  → 复用现有 TranscodeWorker 出 720p + 封面。上限 10 段,uploadIds 去重。
+- 后果: 拼接在 complete 请求内同步执行(-c copy 路径很快;重编码兜底较慢但保证成功,
+  后续可改异步任务);分段会话与单段会话共用同一张表,语义靠调用方约定。
+  客户端 camera 插件经条件导入接入(移动端真实录制,Web 降级文件分段),避免实验性
+  camera_web 影响主流程稳定性。

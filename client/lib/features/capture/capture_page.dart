@@ -8,13 +8,17 @@ import 'package:go_router/go_router.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/repositories/upload_repository.dart';
+import 'camera_session.dart';
+import 'segment_recording.dart';
 
-/// 拍摄/上传页(阶段 2):
-/// 选择本地视频 → upload-intent 签发 → 服务端中转 PUT(带进度)
-/// → complete 建记录 → 轮询转码状态 → 发布后进首页 Feed。
+/// 拍摄/发布页(阶段 8 重构):分段拍。
 ///
-/// 生产增强方向:相机预览录制、分片断点续传、S3 预签名直传。
-enum _UploadPhase { idle, uploading, transcoding, done }
+/// - 移动端:内置相机预览,点击录制一段(≤[maxSegmentSeconds]s 自动停),
+///   可连续录多段;也可"添加文件"混入本地视频段。
+/// - Web 端:camera 插件实验性支持,降级为多文件选择分段(相机桩返回 null)。
+/// - 发布:每段独立签发上传会话并中转上传 → 服务端 FFmpeg concat 按序拼接
+///   → 转码 720p → 发布进首页 Feed。
+enum _Phase { editing, uploading, transcoding, done }
 
 class CapturePage extends ConsumerStatefulWidget {
   const CapturePage({super.key});
@@ -24,25 +28,92 @@ class CapturePage extends ConsumerStatefulWidget {
 }
 
 class _CapturePageState extends ConsumerState<CapturePage> {
-  _UploadPhase _phase = _UploadPhase.idle;
-  double _progress = 0; // 0~1 上传进度
-  int _sentBytes = 0;
-  int _totalBytes = 0;
-  String _fileName = '';
+  /// 单段最长时长(TikTok 单条约 10 分钟,分段上限 10 段,60s/段足够覆盖)。
+  static const int maxSegmentSeconds = 60;
+
+  // ---- 相机 ----
+  CameraSession? _camera;
+  bool _cameraTried = false;
+  bool _recording = false;
+  int _recordMs = 0;
+  Timer? _recordTimer;
+
+  // ---- 分段与上传 ----
+  final List<SegmentRecording> _segments = [];
+  _Phase _phase = _Phase.editing;
+  double _progress = 0;
+  int _uploadIndex = 0; // 当前正在上传第几段(1 起,展示用)
   final TextEditingController _descController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    _initCamera();
+  }
+
+  Future<void> _initCamera() async {
+    final session = await CameraSession.tryCreate();
+    if (!mounted) {
+      await session?.dispose();
+      return;
+    }
+    setState(() {
+      _camera = session;
+      _cameraTried = true;
+    });
+  }
+
+  @override
   void dispose() {
+    _recordTimer?.cancel();
+    _camera?.dispose();
     _descController.dispose();
     super.dispose();
   }
 
-  Future<void> _pickAndUpload() async {
+  // ---- 录制 ----
+
+  Future<void> _toggleRecord() async {
+    final cam = _camera;
+    if (cam == null) return;
+    if (!_recording) {
+      final ok = await cam.startRecording();
+      if (!ok) {
+        _showError('无法开始录制,请检查相机权限或设备占用');
+        return;
+      }
+      setState(() {
+        _recording = true;
+        _recordMs = 0;
+      });
+      _recordTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+        setState(() => _recordMs += 100);
+        if (_recordMs >= maxSegmentSeconds * 1000) _toggleRecord(); // 到时自动停
+      });
+    } else {
+      _recordTimer?.cancel();
+      final bytes = await cam.stopRecording();
+      if (!mounted) return;
+      setState(() => _recording = false);
+      if (bytes == null || bytes.isEmpty) {
+        _showError('录制读取失败,请重试');
+        return;
+      }
+      setState(() {
+        _segments.add(SegmentRecording(bytes: bytes, durationMs: _recordMs));
+      });
+    }
+  }
+
+  // ---- 文件分段(Web 降级 / 移动端混投)----
+
+  Future<void> _addFiles() async {
     FilePickerResult? result;
     try {
       result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['mp4', 'mov', 'webm', 'm4v', 'avi'],
+        allowMultiple: true,
         withData: true, // Web 上没有真实路径,必须读字节
       );
     } catch (e) {
@@ -50,80 +121,31 @@ class _CapturePageState extends ConsumerState<CapturePage> {
       return;
     }
     if (result == null || result.files.isEmpty) return;
-
-    final file = result.files.first;
-    final bytes = file.bytes;
-    if (bytes == null) {
-      _showError('无法读取文件字节,请重试');
-      return;
-    }
-    if (bytes.length > UploadRepository.maxUploadBytes) {
-      _showError('视频超过 ${UploadRepository.maxUploadBytes ~/ (1024 * 1024)}MB 上限');
-      return;
-    }
-
-    setState(() {
-      _phase = _UploadPhase.uploading;
-      _progress = 0;
-      _sentBytes = 0;
-      _totalBytes = bytes.length;
-      _fileName = file.name;
-    });
-
-    try {
-      final uploads = ref.read(uploadRepositoryProvider);
-
-      // 1. 签发上传会话
-      final intent = await uploads.createIntent(
-        sizeBytes: bytes.length,
-        contentType: _contentTypeOf(file.name),
-      );
-
-      // 2. 中转上传(原始字节 PUT,带实时进度)
-      await uploads.uploadContent(
-        uploadId: intent.uploadId,
-        bytes: bytes,
-        contentType: _contentTypeOf(file.name),
-        onProgress: (sent, total) {
-          if (!mounted) return;
-          setState(() {
-            _sentBytes = sent;
-            _totalBytes = total;
-            _progress = total > 0 ? sent / total : 0;
-          });
-        },
-      );
-
-      // 3. 完成上传,进入转码
-      final videoId = await uploads.complete(
-        uploadId: intent.uploadId,
-        description: _descController.text.trim(),
-      );
-      if (!mounted) return;
-      setState(() {
-        _phase = _UploadPhase.transcoding;
-      });
-
-      // 4. 轮询转码状态
-      final status = await uploads.pollStatus(videoId);
-      if (!mounted) return;
-      if (status == 'published') {
-        setState(() => _phase = _UploadPhase.done);
-      } else if (status == 'failed') {
-        _reset();
-        _showError('转码失败,请检查视频编码后重试');
-      } else {
-        _reset();
-        _showError('转码耗时较长,视频仍在处理,稍后可在个人主页查看');
+    final added = <SegmentRecording>[];
+    for (final file in result.files) {
+      final bytes = file.bytes;
+      if (bytes == null) continue;
+      if (bytes.length > UploadRepository.maxUploadBytes) {
+        _showError('${file.name} 超过 ${UploadRepository.maxUploadBytes ~/ (1024 * 1024)}MB 上限,已跳过');
+        continue;
       }
-    } catch (e) {
-      _reset();
-      _showError(apiErrorText(e));
+      added.add(SegmentRecording(
+        bytes: bytes,
+        durationMs: 0,
+        sourceName: file.name,
+      ));
     }
+    if (added.isNotEmpty) setState(() => _segments.addAll(added));
   }
 
-  String _contentTypeOf(String name) {
-    final ext = name.split('.').last.toLowerCase();
+  void _removeSegment(int index) {
+    if (_recording) return;
+    setState(() => _segments.removeAt(index));
+  }
+
+  String _contentTypeOf(SegmentRecording seg) {
+    final name = seg.sourceName ?? '';
+    final ext = name.contains('.') ? name.split('.').last.toLowerCase() : 'mp4';
     switch (ext) {
       case 'mov':
       case 'm4v':
@@ -137,12 +159,85 @@ class _CapturePageState extends ConsumerState<CapturePage> {
     }
   }
 
+  // ---- 发布 ----
+
+  Future<void> _publish() async {
+    if (_segments.isEmpty) return;
+    if (_recording) await _toggleRecord(); // 录制中发布:先收尾当前段
+
+    setState(() {
+      _phase = _Phase.uploading;
+      _progress = 0;
+      _uploadIndex = 1;
+    });
+
+    try {
+      final uploads = ref.read(uploadRepositoryProvider);
+      final totalBytes = _segments.fold<int>(0, (s, r) => s + r.sizeBytes);
+      var sentBefore = 0;
+      final uploadIds = <int>[];
+
+      // 1. 逐段:签发会话 → 中转上传(总进度条)。
+      for (var i = 0; i < _segments.length; i++) {
+        final seg = _segments[i];
+        final intent = await uploads.createIntent(
+          sizeBytes: seg.sizeBytes,
+          contentType: _contentTypeOf(seg),
+        );
+        await uploads.uploadContent(
+          uploadId: intent.uploadId,
+          bytes: seg.bytes,
+          contentType: _contentTypeOf(seg),
+          onProgress: (sent, total) {
+            if (!mounted) return;
+            setState(() {
+              _uploadIndex = i + 1;
+              _progress = totalBytes > 0
+                  ? ((sentBefore + sent) / totalBytes).clamp(0.0, 1.0)
+                  : 0;
+            });
+          },
+        );
+        sentBefore += seg.sizeBytes;
+        uploadIds.add(intent.uploadId);
+      }
+
+      // 2. 完成:单段走原 complete;多段走 complete-segment(服务端 FFmpeg 拼接)。
+      setState(() => _phase = _Phase.transcoding);
+      final videoId = _segments.length == 1
+          ? await uploads.complete(
+              uploadId: uploadIds.single,
+              description: _descController.text.trim(),
+            )
+          : await uploads.completeSegment(
+              uploadIds: uploadIds,
+              description: _descController.text.trim(),
+            );
+
+      // 3. 轮询转码状态。
+      final status = await uploads.pollStatus(videoId);
+      if (!mounted) return;
+      if (status == 'published') {
+        setState(() => _phase = _Phase.done);
+      } else if (status == 'failed') {
+        _reset();
+        _showError('转码失败,请检查视频编码后重试');
+      } else {
+        _reset();
+        _showError('转码耗时较长,视频仍在处理,稍后可在个人主页查看');
+      }
+    } catch (e) {
+      _reset();
+      _showError(apiErrorText(e));
+    }
+  }
+
   void _reset() {
     if (!mounted) return;
     setState(() {
-      _phase = _UploadPhase.idle;
+      _phase = _Phase.editing;
       _progress = 0;
-      _sentBytes = 0;
+      _segments.clear();
     });
   }
 
@@ -153,143 +248,324 @@ class _CapturePageState extends ConsumerState<CapturePage> {
     );
   }
 
+  // ---- UI ----
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+      body: SafeArea(
+        child: switch (_phase) {
+          _Phase.editing => _buildEditing(),
+          _Phase.uploading => _buildUploading(),
+          _Phase.transcoding => _buildTranscoding(),
+          _Phase.done => _buildDone(),
+        },
+      ),
+    );
+  }
+
+  Widget _buildEditing() {
+    return Column(
+      children: [
+        // 顶部:标题 + 相机可用性提示
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
             children: [
-              switch (_phase) {
-                _UploadPhase.idle => _buildIdle(),
-                _UploadPhase.uploading => _buildUploading(),
-                _UploadPhase.transcoding => _buildTranscoding(),
-                _UploadPhase.done => _buildDone(),
-              },
+              const Text('拍摄',
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white)),
+              const Spacer(),
+              if (_cameraTried && _camera == null)
+                const Text('Web 端暂不支持内置相机,可选择文件分段上传',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
             ],
+          ),
+        ),
+
+        // 预览区(移动端相机;无相机时占位)
+        Expanded(
+          child: Center(
+            child: _camera != null
+                ? AspectRatio(
+                    aspectRatio: 9 / 16,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _camera!.buildPreview(context),
+                          if (_recording)
+                            Positioned(
+                              top: 12,
+                              left: 12,
+                              child: _buildRecordBadge(),
+                            ),
+                        ],
+                      ),
+                    ),
+                  )
+                : _buildPreviewPlaceholder(),
+          ),
+        ),
+
+        // 分段列表
+        if (_segments.isNotEmpty)
+          SizedBox(
+            height: 64,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              itemCount: _segments.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) => _buildSegmentChip(i),
+            ),
+          ),
+
+        // 描述 + 操作区
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(
+            children: [
+              TextField(
+                controller: _descController,
+                maxLength: 200,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  hintText: '写点介绍吧,可加 #话题(可选)',
+                  hintStyle: TextStyle(color: AppColors.textSecondary),
+                  isDense: true,
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  // 添加文件(所有平台;Web 为主力入口)
+                  IconButton.filledTonal(
+                    onPressed: _recording ? null : _addFiles,
+                    icon: const Icon(Icons.video_library),
+                    tooltip: '添加视频文件作为分段',
+                  ),
+                  // 录制按钮(仅移动端有相机时)
+                  if (_camera != null)
+                    _buildRecordButton(),
+                  // 发布
+                  FilledButton.icon(
+                    onPressed: _segments.isEmpty ? null : _publish,
+                    icon: const Icon(Icons.publish),
+                    label: Text(_segments.isEmpty
+                        ? '发布'
+                        : '发布 ${_segments.length} 段'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 24, vertical: 14),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPreviewPlaceholder() {
+    return Container(
+      width: 220,
+      height: 380,
+      decoration: BoxDecoration(
+        color: Colors.grey.shade900,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade700),
+      ),
+      child: const Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.videocam_off, size: 48, color: AppColors.textSecondary),
+          SizedBox(height: 12),
+          Text('相机预览不可用\n请添加视频文件',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary, height: 1.6)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecordBadge() {
+    final seconds = _recordMs / 1000;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: const BoxDecoration(
+                color: Colors.red, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '${seconds.toStringAsFixed(1)}s / ${maxSegmentSeconds}s',
+            style: const TextStyle(color: Colors.white, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecordButton() {
+    return GestureDetector(
+      onTap: _toggleRecord,
+      child: Container(
+        width: 68,
+        height: 68,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: _recording ? Colors.white : AppColors.secondary,
+          border: Border.all(color: Colors.white, width: 4),
+        ),
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width: _recording ? 28.0 : 52,
+            height: _recording ? 28.0 : 52,
+            decoration: BoxDecoration(
+              color: _recording ? Colors.red : Colors.white,
+              borderRadius:
+                  BorderRadius.circular(_recording ? 6 : 26),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildIdle() {
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        width: 72,
-        height: 72,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppColors.secondary.withValues(alpha: 0.35),
-          border: Border.all(color: AppColors.secondary, width: 4),
-        ),
-        child: Icon(Icons.video_call, color: AppColors.secondary, size: 40),
+  Widget _buildSegmentChip(int i) {
+    final seg = _segments[i];
+    final label = seg.sourceName != null
+        ? '段${i + 1} · ${seg.sizeLabel}'
+        : '段${i + 1} · ${seg.durationLabel} · ${seg.sizeLabel}';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.secondary.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.secondary),
       ),
-      const SizedBox(height: 24),
-      const Text('上传视频',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 8),
-      const Text(
-        '支持 mp4 / mov / webm,最大 500MB\n上传后自动转码为 720p 并发布',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: AppColors.textSecondary, height: 1.7),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label,
+              style: const TextStyle(color: Colors.white, fontSize: 12)),
+          const SizedBox(width: 4),
+          GestureDetector(
+            onTap: () => _removeSegment(i),
+            child: const Icon(Icons.close, size: 14, color: Colors.white70),
+          ),
+        ],
       ),
-      const SizedBox(height: 24),
-      TextField(
-        controller: _descController,
-        maxLength: 200,
-        style: const TextStyle(color: Colors.white),
-        decoration: const InputDecoration(
-          hintText: '写点介绍吧(可选)',
-          hintStyle: TextStyle(color: AppColors.textSecondary),
-        ),
-      ),
-      const SizedBox(height: 8),
-      FilledButton.icon(
-        onPressed: _pickAndUpload,
-        icon: const Icon(Icons.upload_file),
-        label: const Text('选择视频并上传'),
-        style: FilledButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-        ),
-      ),
-    ]);
+    );
   }
 
   Widget _buildUploading() {
-    final sentMb = _sentBytes / (1024 * 1024);
-    final totalMb = _totalBytes / (1024 * 1024);
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      Icon(Icons.cloud_upload, size: 64, color: AppColors.secondary),
-      const SizedBox(height: 20),
-      Text(_fileName,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-          overflow: TextOverflow.ellipsis),
-      const SizedBox(height: 16),
-      SizedBox(
-        width: 280,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: LinearProgressIndicator(
-            value: _progress > 0 ? _progress : null,
-            minHeight: 10,
-            color: AppColors.secondary,
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.cloud_upload, size: 64, color: AppColors.secondary),
+          const SizedBox(height: 20),
+          Text('上传中… 第 $_uploadIndex / ${_segments.length} 段',
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: 280,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: _progress > 0 ? _progress : null,
+                minHeight: 10,
+                color: AppColors.secondary,
+              ),
+            ),
           ),
-        ),
+          const SizedBox(height: 12),
+          Text(
+            '${(_progress * 100).toStringAsFixed(1)}%',
+            style: const TextStyle(color: AppColors.textSecondary),
+          ),
+        ],
       ),
-      const SizedBox(height: 12),
-      Text(
-        '${(_progress * 100).toStringAsFixed(1)}%  ·  ${sentMb.toStringAsFixed(1)} / ${totalMb.toStringAsFixed(1)} MB',
-        style: const TextStyle(color: AppColors.textSecondary),
-      ),
-    ]);
+    );
   }
 
   Widget _buildTranscoding() {
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      const SizedBox(
-        width: 56,
-        height: 56,
-        child: CircularProgressIndicator(strokeWidth: 4),
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(
+            width: 56,
+            height: 56,
+            child: CircularProgressIndicator(strokeWidth: 4),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            _segments.length > 1 ? '拼接转码中…' : '转码中…',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _segments.length > 1
+                ? '正在按顺序拼接 ${_segments.length} 段并生成 720p 播放地址与封面,\n通常十几秒内完成。'
+                : '正在生成 720p 播放地址与封面,\n通常十几秒内完成,请稍候。',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.textSecondary, height: 1.7),
+          ),
+        ],
       ),
-      const SizedBox(height: 24),
-      const Text('转码中…',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 8),
-      const Text(
-        '正在生成 720p 播放地址与封面,\n通常十几秒内完成,请稍候。',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: AppColors.textSecondary, height: 1.7),
-      ),
-    ]);
+    );
   }
 
   Widget _buildDone() {
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      const Icon(Icons.check_circle, size: 72, color: Colors.greenAccent),
-      const SizedBox(height: 20),
-      const Text('发布成功!',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 8),
-      const Text('视频已转码并发布到首页',
-          style: TextStyle(color: AppColors.textSecondary)),
-      const SizedBox(height: 28),
-      FilledButton.icon(
-        onPressed: () => context.go('/'),
-        icon: const Icon(Icons.play_circle_outline),
-        label: const Text('去首页看看'),
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.check_circle, size: 72, color: Colors.greenAccent),
+          const SizedBox(height: 20),
+          const Text('发布成功!',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text('视频已转码并发布到首页${_segments.length > 1 ? '(${_segments.length} 段拼接)' : ''}',
+              style: const TextStyle(color: AppColors.textSecondary)),
+          const SizedBox(height: 28),
+          FilledButton.icon(
+            onPressed: () => context.go('/'),
+            icon: const Icon(Icons.play_circle_outline),
+            label: const Text('去首页看看'),
+          ),
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: () {
+              _descController.clear();
+              _reset();
+            },
+            child: const Text('再拍一条'),
+          ),
+        ],
       ),
-      const SizedBox(height: 12),
-      TextButton(
-        onPressed: () {
-          _descController.clear();
-          _reset();
-        },
-        child: const Text('再传一个'),
-      ),
-    ]);
+    );
   }
 }

@@ -13,6 +13,7 @@ client/ios/.symlinks/
 server/.gradle/
 server/build/
 server/*/build/
+server/.kotlin/
 server/local.properties
 
 # IDE

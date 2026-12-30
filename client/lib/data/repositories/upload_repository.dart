@@ -94,6 +94,25 @@ class UploadRepository {
     return data['videoId'].toString();
   }
 
+  /// 3b. 分段拍摄完成(阶段 8):按 uploadIds 顺序拼接各段为一条视频。
+  ///
+  /// 服务端用 FFmpeg concat 拼接后进入转码队列;返回新视频 id。
+  Future<String> completeSegment({
+    required List<int> uploadIds,
+    String description = '',
+  }) async {
+    final response = await _client.dio.post(
+      '/videos/complete-segment',
+      data: {
+        // 与下发约定一致:ID 以字符串数组传入
+        'uploadIds': uploadIds.map((id) => id.toString()).toList(),
+        'description': description,
+      },
+    );
+    final data = response.data['data'] as Map<String, dynamic>;
+    return data['videoId'].toString();
+  }
+
   /// 4. 轮询转码状态,直到 published / failed / 超时。
   ///
   /// 返回最终状态字符串('timeout' 表示轮询超时,视频仍在处理)。

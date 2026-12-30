@@ -130,6 +130,14 @@ data class CompleteUploadDto(
     val status: String,
 )
 
+/** 分段拍摄完成请求(阶段 8):按顺序拼接多段上传会话为一条视频。 */
+@Serializable
+data class CompleteSegmentRequest(
+    // uploadId 以字符串数组传入,与服务端 ID 字符串化约定一致
+    val uploadIds: List<String>,
+    val description: String = "",
+)
+
 // ---------- 评论 ----------
 
 @Serializable

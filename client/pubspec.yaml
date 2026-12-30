@@ -17,6 +17,8 @@ dependencies:
   cached_network_image: ^3.4.1
   file_picker: ^8.1.7
   web_socket_channel: ^3.0.1
+  camera: ^0.12.2 # 阶段 8:移动端内置相机录制(分段拍);Web 端经条件导入降级为文件选择
+  cross_file: ^0.3.4+2 # 相机录制产物 XFile 字节读取
 
 dev_dependencies:
   flutter_test:

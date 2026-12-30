@@ -27,14 +27,16 @@
 - `GET /users/{id}/followers` / `following`
 
 ## 视频 /api/v1/videos
-- `POST /videos/upload-intent` `{filename, sizeBytes, contentType}` → `{videoId, uploadUrl, ...}`
-- `PUT /videos/upload/{id}`(原始字节直传,开发模式;生产建议预签名分片)
-- `POST /videos/complete` `{videoId, description?, hashtags[]?, durationMs?}` → `{status: "processing"}`
+- `POST /videos/upload-intent` `{sizeBytes, contentType, durationMs?}` → `{uploadId, objectKey, uploadUrl, expiresAt, maxDurationMs}`(签发上传会话;限流每用户 pending 会话数)
+- `PUT /videos/upload/{uploadId}`(原始字节直传,需 Content-Length;服务端流式写入 S3)
+- `POST /videos/complete` `{uploadId, description?}` → `{videoId, status: "processing"}`(单段;发布时提取 #话题)
+- `POST /videos/complete-segment` `{uploadIds: string[], description?}` → `{videoId, status: "processing"}`(**分段拍摄**:按 uploadIds 顺序校验各段会话 → S3 下载全部段 → FFmpeg concat 拼接(优先 `-c copy` 无损,编码不一致回退重编码)→ 上传为单一源对象 → 建视频转码;上限 10 段,uploadIds 不得重复)
 - `GET /videos/{id}` → 元数据 + 播放地址(published 后 `videos/{id}/720p.mp4` + `cover.jpg`)
 - `GET /videos/{id}/status` → `{status}`(客户端轮询转码结果)
 - `POST /videos/{id}/share` → 分享计数 +1
 - `DELETE /videos/{id}`(仅作者)
 - 媒体文件:`GET /media/{...}`(支持 Range;`HEAD` 单独注册,Ktor get() 不处理 HEAD)
+- 注:**无** `GET /videos` 全局列表端点(by design,内容经 Feed 分发)
 
 ## Feed /api/v1/feed
 - `GET /feed/following?cursor&limit` → 关注流(需登录)

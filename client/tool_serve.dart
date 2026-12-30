@@ -22,6 +22,8 @@ Future<void> main(List<String> args) async {
   final root = args.isNotEmpty ? args[0] : 'build/web';
   final port = args.length > 1 ? int.parse(args[1]) : 5173;
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  // 开发用静态服务脚本,print 输出到控制台属预期行为
+  // ignore: avoid_print
   print('serving $root on http://localhost:$port');
   await for (final req in server) {
     try {

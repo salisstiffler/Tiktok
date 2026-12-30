@@ -4,6 +4,7 @@ import com.ripple.server.domain.ApiResponse
 import com.ripple.server.domain.BadRequestException
 import com.ripple.server.domain.CompleteUploadDto
 import com.ripple.server.domain.CompleteUploadRequest
+import com.ripple.server.domain.CompleteSegmentRequest
 import com.ripple.server.domain.UploadIntentDto
 import com.ripple.server.domain.UploadIntentRequest
 import com.ripple.server.domain.VideoStatusDto
@@ -86,6 +87,21 @@ fun Route.videoRoutes(services: AppServices) {
             description = request.description,
         )
         // 阶段 4:发布时从描述中提取 #话题 并挂接(失败不影响发布)
+        runCatching { services.searchService.linkHashtags(result.videoId, request.description) }
+            .onFailure { /* 话题挂接失败仅记录,不阻断发布 */ }
+        call.respond(ApiResponse.success(CompleteUploadDto(videoId = result.videoId.toString(), status = result.status)))
+    }
+
+    /** 3b. 分段拍摄完成(阶段 8):按顺序拼接多段上传会话 → FFmpeg concat → 创建视频(processing)。 */
+    post("/videos/complete-segment") {
+        val request = call.receive<CompleteSegmentRequest>()
+        val uploadIds = request.uploadIds.mapNotNull { it.toLongOrNull() }
+        if (uploadIds.size != request.uploadIds.size) throw BadRequestException("invalid uploadIds")
+        val result = services.uploadService.completeSegment(
+            userId = call.currentUserId(),
+            uploadIds = uploadIds,
+            description = request.description,
+        )
         runCatching { services.searchService.linkHashtags(result.videoId, request.description) }
             .onFailure { /* 话题挂接失败仅记录,不阻断发布 */ }
         call.respond(ApiResponse.success(CompleteUploadDto(videoId = result.videoId.toString(), status = result.status)))
