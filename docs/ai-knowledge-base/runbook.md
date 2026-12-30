@@ -41,6 +41,18 @@ dart tool_serve.dart build/web 5173    # 静态服务 http://localhost:5173
 - 桶:`ripple-dev`(source/asset/cover/avatar),上传管线(阶段 2)首次使用时由服务端创建。
 - 生产环境可换回 MinIO 或云 S3(改 `S3_ENDPOINT`/凭据即可)。
 
+## 流媒体(开发:SRS)
+```bash
+docker compose up -d srs      # 或手工: docker run -d --name ripple-srs -p 1935:1935 -p 1985:1985 -p 8088:8080 ossrs/srs:5
+```
+- 端口:RTMP 推流 `1935`;HTTP API `1985`;HTTP 分发 `8088`(容器内 8080,HLS + HTTP-FLV,CORS 已开)。
+- 服务端配置(AppConfig):`SRS_RTMP_HOST=localhost:1935`、`SRS_HTTP_HOST=localhost:8088`、`SRS_API_BASE=http://localhost:1985`。
+- 查看在线流:`curl http://localhost:1985/api/v1/streams/?count=20`;容器日志:`docker logs ripple-srs`。
+- 推流测试(ffmpeg):`ffmpeg -re -stream_loop -1 -i test-clip.mp4 -c copy -f flv rtmp://127.0.0.1:1935/live/{streamKey}`
+- 端到端脚本:`pwsh server\e2e-live.ps1`(注册→开播→推流→SRS 检测 streaming→FLV 头/HLS m3u8 校验→清理)。
+  注意:用 PowerShell 7(pwsh)运行;Windows PowerShell 5.1 下 Invoke-WebRequest 对 m3u8 返回字节数组,脚本已兼容,但建议统一 pwsh。
+- 首个 HLS 分片约在推流后 10s 内生成;Web 直播间播放用 `.flv` 地址(低延迟),移动端用 `.m3u8`。
+
 ## 冒烟测试
 ```powershell
 pwsh scripts/smoke-test.ps1 -Base http://localhost:18080   # 24 项:认证/Feed/互动/评论/刷新轮换
@@ -55,6 +67,8 @@ pwsh scripts/smoke-test.ps1 -Base http://localhost:18080   # 24 项:认证/Feed/
 | 客户端 401 循环刷新 | 检查 refresh 轮换是否原子;看服务端 auth 日志 |
 | 视频一直 processing | 查转码 Worker 日志与 Redis Stream 积压 `XRANGE transcode - +` |
 | Feed 空白 | 确认已有 published 视频;查 feed 路由日志与 Redis 连接 |
+| 直播间一直"等待推流" | `docker logs ripple-srs` 确认推流到达;核对 streamKey;`curl :1985/api/v1/streams/` 应能看到流 |
+| Web 直播间黑屏/无画面 | 确认 mpegts.min.js 已加载(devtools Network);SRS 8088 可达;浏览器自动播放策略要求静音起播,点"开启声音" |
 
 ## 部署(生产,概要)
 1. 构建镜像:`docker build -t ripple/server:$(git rev-parse --short HEAD) server/`

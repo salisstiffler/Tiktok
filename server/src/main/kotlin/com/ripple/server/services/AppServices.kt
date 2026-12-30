@@ -56,7 +56,8 @@ class AppServices(config: AppConfig) {
         pushHandler = { recipientId, message -> chatGateway.push(recipientId, message) }
     }
 
-    // 阶段 6:直播(开发模式占位,真实推拉流见架构文档 §3.6)
+    // 阶段 6:直播信令;阶段 9:SRS 流媒体(RTMP 推流 + HLS 拉流 + 推流状态查询)
     val liveRepository = LiveRepository()
-    val liveService = LiveService(liveRepository, userRepository)
+    val srsClient = SrsClient(config)
+    val liveService = LiveService(liveRepository, userRepository, srsClient, config)
 }

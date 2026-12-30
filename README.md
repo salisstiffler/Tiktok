@@ -13,10 +13,11 @@
 - **互动**:点赞、评论(含回复)、收藏、分享、举报
 - **搜索发现**:视频/用户搜索、搜索建议、热门话题、#话题页
 - **私信**:会话列表、WebSocket 实时收发(心跳 + 断线重连)、已读回执
-- **直播**(开发模式):广场、开播(RTMP 推流参数)、点赞、下播;接入 SRS 即可出画面
+- **直播**(已接 SRS 真实流媒体):广场(LIVE 徽章)、开播(RTMP 推流参数,OBS/ffmpeg 可推)、
+  Web 端 HTTP-FLV 低延迟播放(mpegts.js)、移动端 HLS 播放、推流状态实时检测、点赞、下播
 - **通知**:点赞/评论/关注通知中心、未读角标、全部已读
 
-待做:移动端真实化(相机权限/推送/草稿箱)、推荐个性化、多码率 HLS、图片消息、SRS 直播画面、商业化。
+待做:移动端真实化余下项(FCM/APNs 推送)、多码率 HLS、图片消息、直播弹幕/礼物、商业化。
 
 ## 仓库结构
 
@@ -26,7 +27,7 @@ ppx/
 ├── server/                  # Ktor 服务端(REST API、认证、媒体、推荐、IM、直播信令)
 ├── docs/                    # 架构设计、开发文档、路线图
 │   └── ai-knowledge-base/   # AI 知识库(供 AI 助手/新成员快速上手)
-├── docker-compose.yml       # 本地基础设施: PostgreSQL + Redis + SeaweedFS(S3 兼容)
+├── docker-compose.yml       # 本地基础设施: PostgreSQL + Redis + SeaweedFS(S3 兼容)+ SRS(流媒体)
 └── README.md
 ```
 
@@ -69,15 +70,24 @@ Web 预览:
 
 ```bash
 flutter build web --release --dart-define=API_BASE_URL=http://localhost:8080
+# 本机 8080 被占时:$env:PORT='18080' 起服务端,dart-define 用 http://localhost:18080
 dart tool_serve.dart build/web 5173    # 浏览器打开 http://localhost:5173
+```
+
+直播推流测试(需 SRS 容器运行,`docker compose up -d srs`):
+
+```powershell
+# server\e2e-live.ps1 为端到端脚本:注册→开播→ffmpeg 推流→FLV/HLS 校验
+# 用 OBS 或 ffmpeg 推流到 rtmp://localhost:1935/live/{streamKey}(开播接口返回)
 ```
 
 注意:重新构建后浏览器需**整页刷新**(仅改 URL hash 不会重新加载 JS)。
 
 ## 技术栈
 
-- **客户端**: Flutter 3.x, Riverpod 状态管理, Dio 网络层, video_player/camera 媒体
+- **客户端**: Flutter 3.x, Riverpod 状态管理, Dio 网络层, video_player/camera 媒体, mpegts.js(Web 直播拉流)
 - **服务端**: Kotlin 2.x + Ktor 3.x (Netty), Exposed ORM, PostgreSQL 16, Redis 7, S3 对象存储(开发 SeaweedFS/生产可切 MinIO 或云 S3), Flyway 迁移, JWT 认证
+- **流媒体**: SRS 5(RTMP 推流 → HTTP-FLV/HLS 分发, docker 部署)
 - **媒体管线**: 客户端转码预检 → 分片直传对象存储 → 服务端异步转码(HLS 多码率)→ CDN 分发
 - **推荐**: 冷启动规则 + 行为特征召回/排序(独立 recommendation 服务,预留)
 

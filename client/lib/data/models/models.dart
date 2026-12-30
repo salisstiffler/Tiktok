@@ -317,6 +317,7 @@ class LiveRoom {
     this.streamKey,
     this.rtmpUrl,
     this.playUrl,
+    this.streaming = false,
     required this.startedAt,
     this.endedAt,
   });
@@ -330,6 +331,9 @@ class LiveRoom {
   final String? streamKey;
   final String? rtmpUrl;
   final String? playUrl;
+
+  /// SRS 是否检测到该流正在推流(阶段 9;false 时客户端显示「未推流」占位)。
+  final bool streaming;
   final int startedAt;
   final int? endedAt;
 
@@ -343,6 +347,7 @@ class LiveRoom {
         streamKey: json['streamKey'] as String?,
         rtmpUrl: json['rtmpUrl'] as String?,
         playUrl: json['playUrl'] as String?,
+        streaming: json['streaming'] as bool? ?? false,
         startedAt: (json['startedAt'] as num?)?.toInt() ?? 0,
         endedAt: (json['endedAt'] as num?)?.toInt(),
       );

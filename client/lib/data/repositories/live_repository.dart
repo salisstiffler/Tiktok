@@ -34,6 +34,19 @@ class LiveRepository {
     );
   }
 
+  /// 轮询刷新(阶段 9):只读房间状态(含 streaming 推流标记)与在线数,不重复计数。
+  Future<(LiveRoom, int)> refresh(String liveId) async {
+    final response = await _client.dio.get(
+      '/live/$liveId',
+      queryParameters: {'refresh': '1'},
+    );
+    final data = response.data['data'] as Map<String, dynamic>;
+    return (
+      LiveRoom.fromJson(data['live'] as Map<String, dynamic>),
+      (data['viewers'] as num).toInt(),
+    );
+  }
+
   /// 互动事件:like | gift。
   Future<int> event(String liveId, String type, {int count = 1}) async {
     final response = await _client.dio.post(

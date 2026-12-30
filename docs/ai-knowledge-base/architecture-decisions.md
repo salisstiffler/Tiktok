@@ -124,3 +124,24 @@
   4. **游标**:个性化流 `v:{videoId}`、热度流 `likes:{id}`,客户端透传无需区分。
 - 后果: 推荐质量随行为数据积累而提升,数据量小(单库内存聚合)时延迟可忽略;
   规模化后 candidate 池/矩阵计算需迁移到离线特征 + 向量检索,接口(rank(userId,limit,cursor))不变。
+
+## ADR-017: 直播采用 SRS 流媒体服务器,Web 端 mpegts.js 播 HTTP-FLV、移动端 video_player 播 HLS
+- 背景: 阶段 6 直播此前为占位(无画面)。需要真实 RTMP 推流 + 低延迟 Web 拉流。
+  候选: ① 自研流媒体(否,成本过高);② SRS/NGINX-RTMP 等成熟服务器;
+  Web 播放器候选: fvp(纯 Dart,无第三方 JS)、mpegts.js、hls.js。
+- 决策:
+  1. **流媒体**: SRS 5(ossrs/srs:5,docker,已纳入 docker-compose.yml)。RTMP 推流(1935),
+     HTTP 分发 8080(宿主 8088)同开 HLS 与 HTTP-FLV(http_remux),API 1985。
+     服务端 SrsClient 只读探测流状态(`GET /api/v1/streams/`),失败降级 streaming=false,
+     不阻塞直播间接口;广场列表批量探测(N 次 API 调用,规模大后可换 SRS http_hook 回调)。
+  2. **观看计数**: 进入直播间 +1;客户端 5s 轮询用 `?refresh=1` 只读不计数,避免虚增。
+  3. **Web 播放**: mpegts.js 播 HTTP-FLV(延迟 ~1-3s,HLS 延迟 10s+ 不适合直播互动)。
+     经 js_interop 桥接(window 全局 mpegts 对象),HtmlElementView 挂载 video 元素;
+     浏览器自动播放策略要求**静音起播**,UI 提供"点击开启声音"。
+     评估过 fvp:0.41.0 无 web 平台支持(无 web/ 目录),弃用。
+  4. **移动端播放**: video_player 播 HLS(SRS m3u8),系统解码器,省电稳定;
+     播放器经条件导出(live_player.dart → web/mobile 双实现),与相机/草稿箱同模式。
+- 后果: 推流端(OBS/ffmpeg)与播放端解耦,服务端只持有推流地址与流状态;
+  Web 端引入一个 vendor JS(mpegts.min.js,index.html 静态引入);
+  规模化后:http_hook 回调替代轮询探测、多码率转码(SRS 原生支持 transcode)、
+  边缘节点分发(SRS edge 集群)均为增量演进,接口不变。

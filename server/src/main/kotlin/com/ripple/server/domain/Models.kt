@@ -204,7 +204,7 @@ data class SearchSuggestDto(
     val text: String,
 )
 
-// ---------- 直播(阶段 6,开发模式) ----------
+// ---------- 直播(阶段 6 占位;阶段 9 接入 SRS) ----------
 
 @Serializable
 data class LiveDto(
@@ -217,6 +217,8 @@ data class LiveDto(
     val streamKey: String? = null, // 仅开播者可见
     val rtmpUrl: String? = null,
     val playUrl: String? = null,
+    /** SRS 是否检测到该流正在推流(阶段 9;SRS 不可达时为 false)。 */
+    val streaming: Boolean = false,
     val startedAt: Long,
     val endedAt: Long? = null,
 )

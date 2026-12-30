@@ -1,7 +1,9 @@
-# Ripple 本地开发基础设施:PostgreSQL + Redis + SeaweedFS(S3 兼容对象存储)
+# Ripple 本地开发基础设施:PostgreSQL + Redis + SeaweedFS(S3 兼容对象存储)+ SRS(流媒体)
 # 启动: docker compose up -d
 # 注:MinIO 官方镜像已从 Docker Hub 下架(pull access denied),开发栈改用 SeaweedFS;
 #     S3 API 兼容,服务端 AppConfig 的 S3_* 配置无需改动。生产环境可换回 MinIO/云 S3。
+# 注:当前 ripple-srs 容器为手工部署(与 compose 声明一致);若用 compose 接管,
+#     先 `docker rm -f ripple-srs` 再 `docker compose up -d srs`。
 
 services:
   postgres:
@@ -45,6 +47,19 @@ services:
       - "8888:8888"   # filer Web UI(开发调试用)
     volumes:
       - s3data:/data
+
+  # SRS 流媒体服务器:RTMP 推流(1935)、HTTP API(1985)、HTTP 分发(8080→宿主 8088,HLS+HTTP-FLV)
+  # 服务端 AppConfig:SRS_RTMP_HOST / SRS_API_BASE / SRS_HTTP_HOST 与之对应。
+  # conf/docker.conf(镜像内置)已开启 hls 与 http_remux(HTTP-FLV),并带 CORS 头。
+  srs:
+    image: ossrs/srs:5
+    container_name: ripple-srs
+    command: ["./objs/srs", "-c", "conf/docker.conf"]
+    ports:
+      - "1935:1935"   # RTMP 推流
+      - "1985:1985"   # HTTP API(服务端查询流状态)
+      - "8088:8080"   # HTTP 分发:HLS(m3u8/ts)+ HTTP-FLV
+    restart: unless-stopped
 
 volumes:
   pgdata:

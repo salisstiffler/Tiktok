@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,11 +11,13 @@ import '../../core/utils/formatters.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/live_repository.dart';
+import 'live_player/live_player.dart';
 
-/// 直播页(阶段 6,直播流媒体占位):
-/// - 直播广场:正在直播的房间网格;
-/// - 开播:输入标题 → 创建房间,展示推流地址/串流密钥(对接 SRS 后可真实推流);
-/// - 观看:占位画面 + 在线人数 + 点赞;
+/// 直播页(阶段 6 信令;阶段 9 接入 SRS 推拉流):
+/// - 直播广场:正在直播的房间网格(streaming 标记区分已推流/未推流);
+/// - 开播:输入标题 → 创建房间,展示 RTMP 推流地址/串流密钥(OBS/ffmpeg 推流);
+/// - 观看:Web 端 mpegts.js 播 HTTP-FLV、移动端 video_player 播 HLS;
+/// - 直播间每 5s 轮询推流状态(refresh=1 不重复计在线数);
 /// - 下播。
 class LivePage extends ConsumerStatefulWidget {
   const LivePage({super.key});
@@ -212,12 +216,12 @@ class _LiveCard extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.secondary,
+                  color: room.streaming ? AppColors.secondary : Colors.blueGrey,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Text(
-                  'LIVE',
-                  style: TextStyle(
+                child: Text(
+                  room.streaming ? 'LIVE' : '未推流',
+                  style: const TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
@@ -271,7 +275,7 @@ class _LiveCard extends StatelessWidget {
   }
 }
 
-/// 直播间视图(占位画面;对接 SRS/流媒体服务器后替换为播放器)。
+/// 直播间视图(阶段 9:SRS 推拉流播放器 + 推流状态轮询)。
 class _LiveRoomView extends ConsumerStatefulWidget {
   const _LiveRoomView({required this.room, required this.isMine});
 
@@ -283,20 +287,51 @@ class _LiveRoomView extends ConsumerStatefulWidget {
 }
 
 class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
+  late LiveRoom _room;
   int _viewers = 0;
   bool _likeBusy = false;
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
+    _room = widget.room;
     _viewers = widget.room.viewerCount;
     _join();
+    // 阶段 9:轮询推流状态(主播开播后画面自动出现;未推流时提示)
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _join() async {
     try {
-      final (_, viewers) = await ref.read(liveRepositoryProvider).join(widget.room.id);
-      if (mounted) setState(() => _viewers = viewers);
+      final (room, viewers) = await ref.read(liveRepositoryProvider).join(widget.room.id);
+      if (!mounted) return;
+      setState(() {
+        _room = room;
+        _viewers = viewers;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _refresh() async {
+    if (_room.status != 'living') {
+      _pollTimer?.cancel();
+      return;
+    }
+    try {
+      final (room, viewers) = await ref.read(liveRepositoryProvider).refresh(_room.id);
+      if (!mounted) return;
+      setState(() {
+        _room = room;
+        _viewers = viewers;
+      });
+      if (room.status != 'living') _pollTimer?.cancel();
     } catch (_) {}
   }
 
@@ -347,7 +382,8 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
 
   @override
   Widget build(BuildContext context) {
-    final room = widget.room;
+    final room = _room;
+    final flvUrl = room.playUrl?.replaceAll('.m3u8', '.flv');
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -366,22 +402,31 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
       ),
       body: Stack(
         children: [
-          // 占位画面(真实推流后替换为 video 播放器)
-          const Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.sensors, size: 72, color: Colors.white38),
-                SizedBox(height: 16),
-                Text(
-                  '直播画面占位\n对接 SRS 流媒体服务器后即可播放',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white38, height: 1.8),
-                ),
-              ],
+          // 直播画面:已推流 → 播放器(FLV/HLS);未推流 → 占位提示
+          if (room.streaming)
+            LivePlayer(flvUrl: flvUrl, hlsUrl: room.playUrl)
+          else
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    widget.isMine ? Icons.podcasts : Icons.sensors,
+                    size: 72,
+                    color: Colors.white38,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    widget.isMine
+                        ? '等待推流…\n请用 OBS/ffmpeg 向下方 RTMP 地址推流\n(画面将在推流开始后自动出现)'
+                        : '主播尚未推流',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white38, height: 1.8),
+                  ),
+                ],
+              ),
             ),
-          ),
-          // 主播信息 + 推流参数
+          // 主播信息 + 推流参数 + 推流状态
           if (widget.isMine)
             Positioned(
               left: 16,
@@ -396,9 +441,31 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      '推流参数(用 OBS 等工具推流)',
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: room.streaming ? Colors.greenAccent : Colors.orangeAccent,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          room.streaming ? '推流中' : '等待推流',
+                          style: TextStyle(
+                            color: room.streaming ? Colors.greenAccent : Colors.orangeAccent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Text(
+                          '推流参数(用 OBS 等工具推流)',
+                          style: TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     _StreamRow(

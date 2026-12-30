@@ -30,6 +30,13 @@ data class AppConfig(
     val maxUploadDurationSec: Long,
     val uploadIntentTtlSeconds: Long,
     val maxPendingUploadsPerUser: Int,
+    // ---- 阶段 9:SRS 流媒体服务器 ----
+    /** RTMP 推流地址主机(主播用 OBS/ffmpeg 推流)。 */
+    val srsRtmpHost: String,
+    /** HTTP 服务主机(HLS/FLV 拉流);开发环境映射 SRS 容器 8080 → 宿主 8088。 */
+    val srsHttpHost: String,
+    /** SRS HTTP API 基址(查询推流状态)。 */
+    val srsApiBase: String,
 ) {
     companion object {
         private fun env(name: String, default: String): String =
@@ -60,6 +67,9 @@ data class AppConfig(
             maxUploadDurationSec = env("MAX_UPLOAD_DURATION", "600").toLong(),        // 10 分钟
             uploadIntentTtlSeconds = env("UPLOAD_INTENT_TTL", "900").toLong(),        // 15 分钟
             maxPendingUploadsPerUser = env("MAX_PENDING_UPLOADS", "5").toInt(),
+            srsRtmpHost = env("SRS_RTMP_HOST", "localhost:1935"),
+            srsHttpHost = env("SRS_HTTP_HOST", "localhost:8088"),
+            srsApiBase = env("SRS_API_BASE", "http://localhost:1985"),
         )
     }
 }

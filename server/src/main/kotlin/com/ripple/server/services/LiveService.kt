@@ -1,5 +1,6 @@
 package com.ripple.server.services
 
+import com.ripple.server.config.AppConfig
 import com.ripple.server.domain.CreateLiveRequest
 import com.ripple.server.domain.ForbiddenException
 import com.ripple.server.domain.LiveDto
@@ -11,15 +12,17 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * 直播服务(阶段 6,开发模式):
+ * 直播服务(阶段 6 信令;阶段 9 接入 SRS 流媒体):
  * - 直播元数据管理(开播/下播/广场/详情)与信令事件(点赞/评论计数);
- * - 在线人数为内存计数(开发);生产应接 Redis + 真实推拉流服务;
- * - TODO(生产): RTMP 推流(SRS/nginx-rtmp)+ HTTP-FLV/WebRTC 拉流 + 转码分发,
- *   rtmpUrl/playUrl 届时指向真实媒体服务器(见架构文档 §3.6)。
+ * - 推流/拉流地址指向 SRS:RTMP 推流 + HLS 拉流(m3u8),见 AppConfig.srs*;
+ * - streaming 标记来自 SrsClient 查询 SRS API;SRS 不可达时降级为 false,不影响元数据接口;
+ * - 在线人数为内存计数(开发);生产应接 Redis(见 ADR-017)。
  */
 class LiveService(
     private val lives: LiveRepository,
     private val users: UserRepository,
+    private val srs: SrsClient,
+    private val config: AppConfig,
 ) {
     /** 直播间在线人数(内存,开发模式)。 */
     private val viewers = ConcurrentHashMap<Long, AtomicLong>()
@@ -28,18 +31,24 @@ class LiveService(
         require(request.title.trim().length in 1..128) { "title must be 1-128 characters" }
         val row = lives.create(anchorId, request.title)
         viewers[row.id] = AtomicLong(1) // 主播自己
-        return row.toDto(anchor = anchorId, includeStream = true)
+        return row.toDto(anchor = anchorId, includeStream = true, streaming = false)
     }
 
-    /** 直播广场:进行中的直播。 */
-    fun squares(limit: Int): List<LiveDto> =
-        lives.listLiving(limit).map { row ->
-            row.toDto(anchor = row.anchorId, includeStream = false)
+    /** 直播广场:进行中的直播(streaming 来自 SRS 一次性批量查询)。 */
+    fun squares(limit: Int): List<LiveDto> {
+        val liveKeys = srs.liveStreamKeys()
+        return lives.listLiving(limit).map { row ->
+            row.toDto(anchor = row.anchorId, includeStream = false, streaming = liveKeys.contains(row.streamKey))
         }
+    }
 
     fun detail(liveId: Long): LiveDto {
         val row = lives.findById(liveId) ?: throw NotFoundException("live not found")
-        return row.toDto(anchor = row.anchorId, includeStream = false)
+        return row.toDto(
+            anchor = row.anchorId,
+            includeStream = false,
+            streaming = srs.isLive(row.streamKey),
+        )
     }
 
     /** 观众进入直播间:计数 +1,返回当前在线人数。 */
@@ -48,6 +57,12 @@ class LiveService(
         val count = viewers.computeIfAbsent(liveId) { AtomicLong(0) }.incrementAndGet()
         lives.bumpViewerPeak(liveId, count.toInt())
         return count
+    }
+
+    /** 只读当前在线人数(客户端轮询刷新用,不计数)。 */
+    fun viewerCount(liveId: Long): Long {
+        lives.findById(liveId) ?: throw NotFoundException("live not found")
+        return viewers[liveId]?.get() ?: 0L
     }
 
     fun leave(liveId: Long): Long =
@@ -81,7 +96,11 @@ class LiveService(
 
     fun likeCountOf(liveId: Long): Long = likeCounts[liveId]?.get() ?: 0L
 
-    private fun com.ripple.server.repositories.LiveRow.toDto(anchor: Long, includeStream: Boolean): LiveDto {
+    private fun com.ripple.server.repositories.LiveRow.toDto(
+        anchor: Long,
+        includeStream: Boolean,
+        streaming: Boolean,
+    ): LiveDto {
         val anchorUser = users.findById(anchor)?.toDto()
             ?: throw NotFoundException("anchor not found")
         return LiveDto(
@@ -92,9 +111,10 @@ class LiveService(
             viewerCount = if (status == "living") viewers[id]?.get() ?: 0 else 0,
             likeCount = likeCounts[id]?.get() ?: 0,
             streamKey = if (includeStream) streamKey else null,
-            // TODO(生产): 指向真实媒体服务器(SRS);开发模式仅占位契约
-            rtmpUrl = if (includeStream) "rtmp://localhost:1935/live/$streamKey" else null,
-            playUrl = if (status == "living") "http://localhost:8088/live/$streamKey.flv" else null,
+            // 阶段 9:SRS 真实推拉流地址(RTMP 推流 + HLS 拉流)
+            rtmpUrl = if (includeStream) "rtmp://${config.srsRtmpHost}/live/$streamKey" else null,
+            playUrl = if (status == "living") "http://${config.srsHttpHost}/live/$streamKey.m3u8" else null,
+            streaming = streaming,
             startedAt = startedAt,
             endedAt = endedAt,
         )

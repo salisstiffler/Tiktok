@@ -21,7 +21,7 @@ dependencies:
   cross_file: ^0.3.4+2 # 相机录制产物 XFile 字节读取
   permission_handler: ^12.0.0 # 阶段 8b:相机/麦克风权限引导
   path_provider: ^2.1.5 # 阶段 8b:草稿箱文件持久化(移动端)
-
+  web: ^1.1.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

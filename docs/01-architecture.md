@@ -130,6 +130,7 @@ server/src/main/kotlin/com/ripple/server/
 | 实时通信 | Ktor WebSocket + Redis Pub/Sub 广播 | 多实例水平扩展必需 |
 | 搜索 | PostgreSQL 全文检索(初期)→ Meilisearch/ES | 视频/用户/话题搜索 |
 | 转码 | FFmpeg Worker 池(独立进程/容器) | 上传完成后异步触发,产出 HLS 多码率 |
+| 流媒体 | SRS 5(RTMP 推流 → HTTP-FLV/HLS 分发) | 直播;Web 端 mpegts.js 播 FLV、移动端 video_player 播 HLS,详见 ADR-017 |
 
 ### 3.3 API 设计约定
 

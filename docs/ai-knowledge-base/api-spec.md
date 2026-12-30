@@ -73,13 +73,17 @@
   - 服务端 → 客户端:`{"type":"message","data":{...}}`(含多端回显,客户端按消息 id 去重)/ `{"type":"pong"}` / `{"type":"error","data":{"message":"..."}}`
   - 客户端心跳 25s;断线指数退避重连 2/5/10/20/30s
 
-## 直播 /api/v1/live(阶段 6,开发模式占位)
-- `GET /live/squares?limit` → 直播广场(不含推流参数)
-- `POST /live` `{title}` → `{id, anchor, title, status:"living", viewerCount, likeCount, streamKey, rtmpUrl, playUrl, startedAt}`(**仅此处返回推流参数,仅主播可见**)
-  - 约定:`rtmpUrl = rtmp://<host>:1935/live/{streamKey}`,`playUrl = http://<host>:8088/live/{streamKey}.flv`(对接 SRS 后可用 OBS 推流/HTTP-FLV 拉流)
-- `GET /live/{id}` → `{live, viewers}`(在线人数;进入 +1)
+## 直播 /api/v1/live(阶段 6,已接 SRS 真实推流)
+- `GET /live/squares?limit` → 直播广场(不含推流参数;含 `streaming` 实时标记,服务端经 SRS API 批量探测)
+- `POST /live` `{title}` → `{id, anchor, title, status:"living", viewerCount, likeCount, streamKey, rtmpUrl, playUrl, streaming, startedAt}`(**仅此处返回推流参数,仅主播可见**)
+  - `rtmpUrl = rtmp://<SRS_RTMP_HOST>/live/{streamKey}`(OBS/ffmpeg 推流地址)
+  - `playUrl = http://<SRS_HTTP_HOST>/live/{streamKey}.m3u8`(HLS 播放地址;Web 端播放器内部改用同路径 `.flv`,HTTP-FLV 低延迟)
+  - 默认配置:SRS_RTMP_HOST=localhost:1935,SRS_HTTP_HOST=localhost:8088(SRS HTTP 8080 映射),SRS_API_BASE=http://localhost:1985
+- `GET /live/{id}` → `{live, viewers}`(在线人数;进入 +1;`live.streaming` 为 SRS 实时探测结果)
+- `GET /live/{id}?refresh=1` → 同上但**不增加观看计数**(客户端 5s 轮询专用,避免虚增人数)
 - `POST /live/{id}/events` `{type: "like"|"gift", count?}` → 返回最新 `{viewers, likeCount}`
 - `POST /live/{id}/end`(仅主播;结束后广场不再展示)
+- SRS 不可达时 `streaming` 降级为 false(SrsClient 容错),不影响直播间其余功能
 
 ## 通知 /api/v1/notifications(阶段 7)
 - `GET /notifications?cursor&limit&type=` → `{items: [{id, type, actor, targetType, targetId, videoId?, content, read, createdAt}], nextCursor}`
