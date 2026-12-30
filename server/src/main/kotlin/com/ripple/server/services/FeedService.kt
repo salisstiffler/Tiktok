@@ -8,15 +8,17 @@ import com.ripple.server.repositories.UserRepository
 import com.ripple.server.repositories.VideoRepository
 
 /**
- * Feed 服务(P0):
+ * Feed 服务(P0,阶段 8c 个性化):
  * - following: 关注流,时间倒序
- * - forYou: 推荐流,热度分排序(Redis ZSET 实时热度在阶段 3 接入,当前用库内计数)
+ * - forYou: 登录用户走推荐(CF 召回 + 在线重排,见 RecommendationService);
+ *   冷启动(无行为数据)或未登录回退热度排序
  * - trending: 热门榜(公开,无个性化)
  */
 class FeedService(
     private val videos: VideoRepository,
     private val users: UserRepository,
     private val interactions: InteractionRepository,
+    private val recommendation: RecommendationService? = null,
 ) {
 
     fun following(userId: Long, limit: Int, cursor: String?): PageDto<VideoDto> {
@@ -25,6 +27,14 @@ class FeedService(
     }
 
     fun forYou(userId: Long?, limit: Int, cursor: String?): PageDto<VideoDto> {
+        val rec = recommendation // 局部变量:智能转换在 lambda 内也有效
+        if (userId != null && rec != null) {
+            val ranked = runCatching { rec.rank(userId, limit, cursor) }.getOrNull()
+            if (ranked != null) {
+                // 推荐流:返回排名结果;冷启动(ranked == null)回退热度流
+                return PageDto(ranked.items.map { toFullDto(it, userId) }, ranked.nextCursor)
+            }
+        }
         val page = videos.forYou(limit, cursor)
         return PageDto(page.items.map { toFullDto(it, userId) }, page.nextCursor)
     }

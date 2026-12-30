@@ -59,6 +59,12 @@ class VideoRepository {
     fun findById(id: Long): VideoRow? =
         transaction { Videos.selectAll().where { Videos.id eq id }.limit(1).firstOrNull()?.toVideoRow() }
 
+    /** 批量筛选存在的视频 id(阶段 8c:埋点事件校验,防垃圾数据)。 */
+    fun existingIds(ids: Set<Long>): Set<Long> = transaction {
+        if (ids.isEmpty()) return@transaction emptySet()
+        Videos.selectAll().where { Videos.id inList ids }.map { it[Videos.id] }.toSet()
+    }
+
     fun create(
         authorId: Long,
         description: String,

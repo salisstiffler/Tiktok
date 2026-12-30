@@ -16,6 +16,8 @@ class UserService(
     private val videos: VideoRepository,
     private val interactions: InteractionRepository,
     private val notifications: NotificationService? = null,
+    /** 阶段 8c:行为埋点(follow 事件,视频维度无关,videoId 传 null)。 */
+    private val events: com.ripple.server.repositories.EventRepository? = null,
 ) {
 
     fun profile(id: Long, viewerId: Long?): UserDto {
@@ -37,6 +39,8 @@ class UserService(
         val target = users.findById(targetId) ?: throw NotFoundException("user not found")
         if (!users.isFollowing(viewerId, targetId)) {
             users.follow(viewerId, targetId)
+            // 阶段 8c:埋点 follow 事件(推荐系统做关注作者加权;videoId 无关传 null)
+            runCatching { events?.recordOnce(viewerId, null, "follow", 5.0) }
             // 阶段 7:被关注者收到"新粉丝"通知
             notifications?.notifyIfNeeded(
                 recipientId = target.id,
@@ -46,7 +50,6 @@ class UserService(
                 targetId = viewerId,
             )
         }
-        // TODO(阶段3): 埋点 Follows 事件 → 推荐特征
     }
 
     fun unfollow(viewerId: Long, targetId: Long) {

@@ -108,3 +108,19 @@
   Web 端:静态内存字典,刷新丢失,UI 明确提示"草稿不持久"。
 - 后果: 共享类型(DraftMeta/DraftSegmentMeta)抽到 draft_types.dart 供两侧与拍摄页引用;
   后续如需 Web 草稿,可用 IndexedDB(段字节存 blob)替换 Web 实现,接口不变。
+
+## ADR-016: 推荐个性化用 ItemCF + 在线重排,feed_events 为唯一行为事实源
+- 背景: forYou 此前按 likeCount 排序,无法个性化;V1 迁移预留的 feed_events 表一直未使用。
+  单人项目无法引入深度模型/特征平台,需要在"无额外基础设施"下做出可感知的个性化。
+- 决策:
+  1. **行为事实源**:所有观看/交互事件写入 feed_events(客户端只报 view/finish,批量 ≤20、
+     幂等;like/comment/favorite/share/follow 由服务端接口钩子自动写入),失败 runCatching 兜底,
+     绝不影响交互主流程。
+  2. **推荐管线**(RecommendationService,纯内存计算,无离线任务):
+     兴趣向量(30 天窗口,7 天半衰期 exp 衰减)→ 候选池(近 30 天 published ∪ 关注作者,
+     排除已交互视频,cap 500)→ ItemCF 召回(sim=|U_p∩U_c|/sqrt(|U_p|·|U_c|),取正样本 top20 加权)
+     → 在线重排(0.6·CF 分 + 0.25·热度分 + 0.15·时效分,关注作者 ×1.3)。
+  3. **冷启动**:无行为数据时 rank 返回 null,FeedService 回退热度流,用户无感知。
+  4. **游标**:个性化流 `v:{videoId}`、热度流 `likes:{id}`,客户端透传无需区分。
+- 后果: 推荐质量随行为数据积累而提升,数据量小(单库内存聚合)时延迟可忽略;
+  规模化后 candidate 池/矩阵计算需迁移到离线特征 + 向量检索,接口(rank(userId,limit,cursor))不变。

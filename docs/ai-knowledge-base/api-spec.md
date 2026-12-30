@@ -40,8 +40,9 @@
 
 ## Feed /api/v1/feed
 - `GET /feed/following?cursor&limit` → 关注流(需登录)
-- `GET /feed/for-you?cursor&limit` → 推荐流
+- `GET /feed/for-you?cursor&limit` → 推荐流(需登录;**阶段 8c 个性化**:有行为数据走 CF 推荐,游标格式 `v:{videoId}`;冷启动/无事件回退热度流,游标 `likes:{id}`;客户端透传游标无需区分)
 - `GET /feed/trending?limit` → 热门榜(公开,无需登录)
+- `POST /feed/events` body `{events: [{videoId, type: "view"|"finish", progress?, dwellMs?}]}`(1-20 条,需登录)→ `{accepted}`(**阶段 8c 埋点**;按 用户+视频+类型 幂等;非法 type/不存在视频/进度越界静默跳过不计入 accepted;like/comment/favorite/follow/share 由服务端在对应接口自动写入,客户端不要重复上报)
 
 ## 互动 /api/v1/interactions
 - `POST /videos/{id}/like` / `DELETE`(幂等,返回最新计数)

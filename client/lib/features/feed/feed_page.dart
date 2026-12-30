@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,19 +34,39 @@ class _FeedPageState extends ConsumerState<FeedPage> {
   bool _loadingMore = false;
   String? _error;
 
+  /// 阶段 8c:待上报的观看事件(翻页/离开页面时批量 flush)。
+  final List<Map<String, Object?>> _pendingEvents = [];
+  Timer? _flushTimer;
+
   @override
   void initState() {
     super.initState();
     _loadFirstPage();
+    // 兜底:每 30s flush 一次,防止用户长时间停在一页不翻页导致埋点丢失。
+    _flushTimer = Timer.periodic(const Duration(seconds: 30), (_) => _flushEvents());
   }
 
   @override
   void dispose() {
+    _flushTimer?.cancel();
+    _flushEvents();
     _pageController.dispose();
     super.dispose();
   }
 
   FeedRepository get _repo => ref.read(feedRepositoryProvider);
+
+  /// 记录一条观看事件(由 _VideoCard 在离开时回调)。
+  void _onWatched(String videoId, String type) {
+    _pendingEvents.add({'videoId': videoId, 'type': type});
+  }
+
+  void _flushEvents() {
+    if (_pendingEvents.isEmpty) return;
+    final batch = List<Map<String, Object?>>.from(_pendingEvents);
+    _pendingEvents.clear();
+    _repo.reportEvents(batch); // 内部静默失败
+  }
 
   Future<void> _loadFirstPage() async {
     setState(() {
@@ -171,6 +193,7 @@ class _FeedPageState extends ConsumerState<FeedPage> {
       // 末尾 +1 页作为“加载更多”占位。
       itemCount: _items.length + 1,
       onPageChanged: (i) {
+        _flushEvents(); // 阶段 8c:翻页即 flush 埋点
         if (i >= _items.length - 1) _loadMore();
       },
       itemBuilder: (context, index) {
@@ -192,6 +215,7 @@ class _FeedPageState extends ConsumerState<FeedPage> {
           onComment: () => _openComments(_items[index]),
           onShare: () => _share(_items[index]),
           onAuthorTap: () => context.push('/user/${_items[index].author.id}'),
+          onWatched: (videoId, type) => _onWatched(videoId, type),
         );
       },
     );
@@ -199,6 +223,7 @@ class _FeedPageState extends ConsumerState<FeedPage> {
 }
 
 /// 单条视频页:自持播放器生命周期(进入创建/离开销毁)。
+/// 阶段 8c:记录实际观看(进度/停留时长),离开时回调 onWatched 上报埋点。
 class _VideoCard extends StatefulWidget {
   const _VideoCard({
     super.key,
@@ -208,6 +233,7 @@ class _VideoCard extends StatefulWidget {
     required this.onComment,
     required this.onShare,
     required this.onAuthorTap,
+    required this.onWatched,
   });
 
   final VideoItem item;
@@ -216,6 +242,7 @@ class _VideoCard extends StatefulWidget {
   final VoidCallback onComment;
   final VoidCallback onShare;
   final VoidCallback onAuthorTap;
+  final void Function(String videoId, String type) onWatched;
 
   @override
   State<_VideoCard> createState() => _VideoCardState();
@@ -223,6 +250,12 @@ class _VideoCard extends StatefulWidget {
 
 class _VideoCardState extends State<_VideoCard> {
   VideoPlayerController? _controller;
+
+  /// 阶段 8c:观看追踪。
+  DateTime? _watchStart;
+  double _maxProgress = 0;
+  bool _reported = false;
+  Timer? _trackTimer;
 
   @override
   void initState() {
@@ -243,6 +276,16 @@ class _VideoCardState extends State<_VideoCard> {
       controller.setLooping(true);
       await controller.play();
       setState(() => _controller = controller);
+      _watchStart = DateTime.now();
+      // 每 2s 采样一次最大播放进度(用于判定 view/finish)。
+      _trackTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+        final c = _controller;
+        if (c == null || !c.value.isInitialized) return;
+        final duration = c.value.duration.inMilliseconds;
+        if (duration <= 0) return;
+        final p = c.value.position.inMilliseconds / duration;
+        if (p > _maxProgress) _maxProgress = p;
+      });
     } catch (_) {
       // 播放源不可用(演示数据无资产/服务未起):保留占位封面。
       await controller.dispose();
@@ -251,8 +294,20 @@ class _VideoCardState extends State<_VideoCard> {
 
   @override
   void dispose() {
+    _trackTimer?.cancel();
+    _reportWatch();
     _controller?.dispose();
     super.dispose();
+  }
+
+  /// 上报观看事件:进度 ≥80% → finish;停留 ≥3s → view;过短不计。
+  void _reportWatch() {
+    if (_reported || _controller == null || _watchStart == null) return;
+    _reported = true;
+    final dwellMs = DateTime.now().difference(_watchStart!).inMilliseconds;
+    final type = _maxProgress >= 0.8 ? 'finish' : (dwellMs >= 3000 ? 'view' : null);
+    if (type == null) return;
+    widget.onWatched(widget.item.id, type);
   }
 
   static String? _playbackUrl(VideoItem item) {

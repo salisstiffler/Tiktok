@@ -12,6 +12,8 @@ class VideoService(
     private val videos: VideoRepository,
     private val users: UserRepository,
     private val interactions: InteractionRepository,
+    /** 阶段 8c:行为埋点(share 事件)。 */
+    private val events: com.ripple.server.repositories.EventRepository? = null,
 ) {
 
     /** 详情:published 对任何人可见;未发布仅作者本人可见。 */
@@ -50,10 +52,11 @@ class VideoService(
         videos.softDelete(videoId)
     }
 
-    /** 分享埋点(阶段 3):校验视频存在且可见,计数 +1。 */
+    /** 分享埋点(阶段 3):校验视频存在且可见,计数 +1;阶段 8c 同步写 feed_events。 */
     fun share(videoId: Long, userId: Long) {
         val row = videos.findById(videoId) ?: throw NotFoundException("video not found")
         if (row.status != "published" && row.authorId != userId) throw NotFoundException("video not found")
         videos.increaseShareCount(videoId)
+        runCatching { events?.recordOnce(userId, videoId, "share", 2.0) }
     }
 }

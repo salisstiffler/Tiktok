@@ -85,8 +85,12 @@ published → 作者软删(删除视频接口)
 `hashtags: id, tag (unique), video_count` / `video_tags: video_id, hashtag_id` — 视频 complete 时从描述解析 `#标签`(不区分大小写,≤32 字符)写入;热门话题榜按 video_count 排序。
 **实现差异**:话题计数在发布时维护,编辑描述不回补/回退。
 
-### FeedEvent(埋点,预留)
-`id, user_id, video_id?, event_type (impression|play|complete|like|comment|share|follow|unfollow|watch_time_ms), weight, created_at` — 推荐系统数据源,表已建,客户端埋点未接(阶段 8)。
+### FeedEvent(行为埋点,阶段 8c 启用)
+`id, user_id, video_id?, event_type, weight, created_at` — 推荐系统唯一行为事实源。
+- **写入方**:客户端批量上报 `view/finish`(POST /feed/events);服务端在 like/comment/favorite/share/follow 接口内自动写入(权重 3/4/3/2/5)。
+- **幂等**:`recordOnce` 按 (user_id, video_id, event_type) 唯一,follow 类事件 video_id 为 NULL。
+- **读取方**:RecommendationService(30 天窗口、7 天半衰期时间衰减 → 兴趣向量 → ItemCF 召回 → 在线重排)。
+- **表结构**:V1 迁移已建,阶段 8c 起实际使用(此前预留未写)。
 
 ## 计数策略
 - 行内冗余计数:`videos.like_count/comment_count/share_count/favorite_count`、`users.follower_count/following_count`、`comments.like_count/reply_count`、`hashtags.video_count`。

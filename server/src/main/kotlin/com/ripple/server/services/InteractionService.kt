@@ -13,11 +13,19 @@ class InteractionService(
     private val videos: VideoRepository,
     private val users: UserRepository,
     private val notifications: NotificationService? = null,
+    /** 阶段 8c:行为埋点(交互成功时写入 feed_events,供推荐系统聚合)。 */
+    private val events: com.ripple.server.repositories.EventRepository? = null,
 ) {
+
+    /** 埋点兜底:失败只记日志,绝不影响交互主流程。 */
+    private fun track(userId: Long, videoId: Long?, type: String, weight: Double) {
+        runCatching { events?.recordOnce(userId, videoId, type, weight) }
+    }
 
     fun likeVideo(userId: Long, videoId: Long): Long {
         val count = interactions.likeVideo(userId, videoId)
         if (count < 0) throw NotFoundException("video not found")
+        track(userId, videoId, "like", 3.0)
         // 阶段 7:点赞 → 视频作者收到通知(重复点赞不重复通知,靠 Likes 唯一约束天然去重后仍可能重复;
         // 开发模式接受,生产用"首次点赞才通知"的返回标志优化)
         videos.findById(videoId)?.let { v ->
@@ -42,6 +50,7 @@ class InteractionService(
     fun favorite(userId: Long, videoId: Long): Long {
         val count = interactions.favorite(userId, videoId)
         if (count < 0) throw NotFoundException("video not found")
+        track(userId, videoId, "favorite", 3.0)
         return count
     }
 
@@ -64,6 +73,7 @@ class InteractionService(
         }
         val id = interactions.createComment(videoId, userId, content.trim(), parentId)
         val row = interactions.getComment(id) ?: throw NotFoundException("comment not found")
+        track(userId, videoId, "comment", 4.0)
         // 阶段 7:评论 → 通知视频作者;若为回复,同时通知被回复者
         notifications?.notifyIfNeeded(
             recipientId = video.authorId,
@@ -122,7 +132,7 @@ class InteractionService(
         interactions.report(userId, targetType, targetId, reason)
     }
 
-    // TODO(阶段3): 互动埋点写入 feed_events(like/comment/share)
+    // 阶段 8c:like/comment/favorite 已写入 feed_events(见 track 调用);share 在 VideoService.share。
 
     private fun com.ripple.server.repositories.CommentRow.toDto(): CommentDto {
         val author = users.findById(userId)?.toDto()

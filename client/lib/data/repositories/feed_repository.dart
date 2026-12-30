@@ -50,6 +50,18 @@ class FeedRepository {
     return (response.data['data']['shareCount'] as num).toInt();
   }
 
+  // ---------- 行为埋点(阶段 8c) ----------
+
+  /// 批量上报观看事件(view/finish)。埋点失败静默忽略,绝不影响浏览体验。
+  Future<void> reportEvents(List<Map<String, Object?>> events) async {
+    if (events.isEmpty) return;
+    try {
+      await _client.dio.post('/feed/events', data: {'events': events});
+    } catch (_) {
+      // 静默:埋点是非关键路径
+    }
+  }
+
   // ---------- 评论(阶段 3) ----------
 
   Future<PageResult<CommentItem>> comments(String videoId, {String? cursor, int limit = 20}) async {

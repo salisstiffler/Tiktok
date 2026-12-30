@@ -103,7 +103,12 @@
   - 离线草稿箱:移动端段文件持久化到文档目录 `drafts/{id}/`(meta.json + seg_*.mp4),支持保存/恢复/删除;Web 端浏览器无文件系统,降级为内存草稿并提示
   - Android 清单补 CAMERA/RECORD_AUDIO/INTERNET 权限声明
 - [x] 推送基建(服务端):devices 表(V4 迁移,唯一索引幂等)+ `POST /devices/register`、`GET /devices`、`DELETE /devices/{id}` + `PushDispatcher` 抽象(Logging 实现仅日志占位);通知写入后向接收者已注册设备分发(失败不影响落库)
-- [ ] 推荐个性化:行为埋点 → 离线特征 → CF 召回 + 在线重排(P1)
+- [x] 推荐个性化(2026-12-30):
+  - 行为埋点:feed_events 表启用(V1 预留);客户端播放进度追踪(view ≥3s 停留 / finish ≥80% 进度),批量 POST /feed/events(≤20 条,幂等,失败静默)
+  - 服务端钩子:like/comment/favorite/share/follow 成功后自动写入事件(权重 3/4/3/2/5),runCatching 兜底不影响主流程
+  - 推荐管线:兴趣向量(30 天窗口,7 天半衰期)→ 候选池(近 30 天 ∪ 关注作者,排除已交互)→ ItemCF 召回 → 在线重排(0.6CF+0.25 热度+0.15 时效,关注 ×1.3)
+  - 冷启动:无行为数据回退热度流,游标 `v:{id}` / `likes:{id}` 客户端透传
+  - 验证:埋点幂等/校验/钩子落库/个性化排序与冷启动回退/游标分页 REST 全过
 - [ ] FCM/APNs 真实接入(需开发者凭证;接入点已预留 PushDispatcher)
 - [ ] 首帧 P95、滑动帧率、冷启动时间优化;弱网体验
 - **验收**: 核心体验指标达标(见架构文档 §5)

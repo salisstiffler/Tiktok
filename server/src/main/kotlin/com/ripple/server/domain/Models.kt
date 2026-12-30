@@ -234,6 +234,27 @@ data class LiveDetailDto(
     val viewers: Long,
 )
 
+// ---------- 行为埋点(阶段 8c) ----------
+
+/** 单条观看事件(客户端上报)。type: view|finish;progress ∈ [0,1];dwellMs 为停留时长。 */
+@Serializable
+data class WatchEventRequest(
+    val videoId: String,
+    val type: String, // view | finish
+    val progress: Double? = null,
+    val dwellMs: Long? = null,
+)
+
+@Serializable
+data class FeedEventBatchRequest(
+    val events: List<WatchEventRequest>,
+)
+
+@Serializable
+data class FeedEventBatchResponse(
+    val accepted: Int,
+)
+
 // ---------- 推送设备(阶段 8b) ----------
 
 @Serializable

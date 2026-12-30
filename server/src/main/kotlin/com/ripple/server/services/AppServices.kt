@@ -27,6 +27,10 @@ class AppServices(config: AppConfig) {
 
     val authService = AuthService(config, userRepository)
 
+    // 阶段 8c:行为埋点 + 推荐(埋点先构造:交互服务/Feed 都依赖它)
+    val eventRepository = com.ripple.server.repositories.EventRepository()
+    val recommendationService = RecommendationService(videoRepository, eventRepository)
+
     // 阶段 7:通知(先构造:UserService / InteractionService 需要写入通知)
     val notificationRepository = NotificationRepository()
 
@@ -36,10 +40,10 @@ class AppServices(config: AppConfig) {
 
     val notificationService = NotificationService(notificationRepository, userRepository, deviceRepository, pushDispatcher)
 
-    val userService = UserService(userRepository, videoRepository, interactionRepository, notificationService)
-    val videoService = VideoService(videoRepository, userRepository, interactionRepository)
-    val feedService = FeedService(videoRepository, userRepository, interactionRepository)
-    val interactionService = InteractionService(interactionRepository, videoRepository, userRepository, notificationService)
+    val userService = UserService(userRepository, videoRepository, interactionRepository, notificationService, eventRepository)
+    val videoService = VideoService(videoRepository, userRepository, interactionRepository, eventRepository)
+    val feedService = FeedService(videoRepository, userRepository, interactionRepository, recommendationService)
+    val interactionService = InteractionService(interactionRepository, videoRepository, userRepository, notificationService, eventRepository)
 
     // 阶段 4:搜索与话题
     val searchRepository = SearchRepository()
