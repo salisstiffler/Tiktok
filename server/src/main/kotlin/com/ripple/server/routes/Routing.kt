@@ -78,6 +78,8 @@ fun Application.configureRouting(services: AppServices) {
 
         // 阶段 5:私信 WebSocket(独立鉴权:查询参数 token,不走 JWT 插件)
         chatSocketRoutes(services)
+        // 阶段 6b:直播弹幕 WebSocket(同独立鉴权:/api/v1/ws/live?token=***)
+        liveChatSocketRoutes(services)
     }
 }
 

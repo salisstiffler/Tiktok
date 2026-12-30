@@ -50,6 +50,7 @@ docker compose up -d srs      # 或手工: docker run -d --name ripple-srs -p 19
 - 查看在线流:`curl http://localhost:1985/api/v1/streams/?count=20`;容器日志:`docker logs ripple-srs`。
 - 推流测试(ffmpeg):`ffmpeg -re -stream_loop -1 -i test-clip.mp4 -c copy -f flv rtmp://127.0.0.1:1935/live/{streamKey}`
 - 端到端脚本:`pwsh server\e2e-live.ps1`(注册→开播→推流→SRS 检测 streaming→FLV 头/HLS m3u8 校验→清理)。
+- 弹幕端到端脚本:`pwsh server\e2e-livechat.ps1`(注册双用户→开播→主播 WS 入房 connected+history→弹幕广播回显→空内容拒绝→心跳 ping/pong→观众入房收历史→REST 历史/发送兜底→下播 live-ended 广播;全过输出 `E2E LIVECHAT PASS`)。
   注意:用 PowerShell 7(pwsh)运行;Windows PowerShell 5.1 下 Invoke-WebRequest 对 m3u8 返回字节数组,脚本已兼容,但建议统一 pwsh。
 - 首个 HLS 分片约在推流后 10s 内生成;Web 直播间播放用 `.flv` 地址(低延迟),移动端用 `.m3u8`。
 

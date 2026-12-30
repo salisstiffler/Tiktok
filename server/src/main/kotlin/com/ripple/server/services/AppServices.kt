@@ -2,6 +2,7 @@ package com.ripple.server.services
 
 import com.ripple.server.config.AppConfig
 import com.ripple.server.plugins.ChatGateway
+import com.ripple.server.plugins.LiveChatGateway
 import com.ripple.server.repositories.LiveRepository
 import com.ripple.server.repositories.MessageRepository
 import com.ripple.server.repositories.NotificationRepository
@@ -56,8 +57,9 @@ class AppServices(config: AppConfig) {
         pushHandler = { recipientId, message -> chatGateway.push(recipientId, message) }
     }
 
-    // 阶段 6:直播信令;阶段 9:SRS 流媒体(RTMP 推流 + HLS 拉流 + 推流状态查询)
+    // 阶段 6:直播信令;阶段 9:SRS 流媒体(RTMP 推流 + HLS 拉流 + 推流状态查询);阶段 6b:弹幕网关
     val liveRepository = LiveRepository()
     val srsClient = SrsClient(config)
-    val liveService = LiveService(liveRepository, userRepository, srsClient, config)
+    val liveChatGateway = LiveChatGateway()
+    val liveService = LiveService(liveRepository, userRepository, srsClient, config, liveChatGateway)
 }

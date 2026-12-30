@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/live_chat_socket.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/models.dart';
@@ -13,12 +14,13 @@ import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/live_repository.dart';
 import 'live_player/live_player.dart';
 
-/// 直播页(阶段 6 信令;阶段 9 接入 SRS 推拉流):
+/// 直播页(阶段 6 信令;阶段 9 接入 SRS 推拉流;阶段 6b 弹幕):
 /// - 直播广场:正在直播的房间网格(streaming 标记区分已推流/未推流);
 /// - 开播:输入标题 → 创建房间,展示 RTMP 推流地址/串流密钥(OBS/ffmpeg 推流);
 /// - 观看:Web 端 mpegts.js 播 HTTP-FLV、移动端 video_player 播 HLS;
+/// - 弹幕:WS 实时收发(/api/v1/ws/live)+ REST 历史/发送兜底,按消息 id 去重;
 /// - 直播间每 5s 轮询推流状态(refresh=1 不重复计在线数);
-/// - 下播。
+/// - 下播(同时服务端广播 live-ended 关闭弹幕房间)。
 class LivePage extends ConsumerStatefulWidget {
   const LivePage({super.key});
 
@@ -292,12 +294,21 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
   bool _likeBusy = false;
   Timer? _pollTimer;
 
+  // ---- 弹幕(阶段 6b)----
+  final List<LiveChatMessage> _chats = [];
+  final Set<String> _chatIds = {};
+  final ScrollController _chatScroll = ScrollController();
+  final TextEditingController _chatInput = TextEditingController();
+  LiveChatSocket? _chatSocket;
+  bool _chatEnded = false;
+
   @override
   void initState() {
     super.initState();
     _room = widget.room;
     _viewers = widget.room.viewerCount;
     _join();
+    _setupChat();
     // 阶段 9:轮询推流状态(主播开播后画面自动出现;未推流时提示)
     _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
   }
@@ -305,7 +316,81 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _chatSocket?.disconnect();
+    _chatInput.dispose();
+    _chatScroll.dispose();
     super.dispose();
+  }
+
+  /// 弹幕通道:WS 实时 + REST 历史预载(两者按 id 去重合并)。
+  void _setupChat() {
+    final socket = LiveChatSocket(widget.room.id);
+    _chatSocket = socket;
+    socket.events.listen((event) {
+      switch (event) {
+        case LiveChatConnected(:final history):
+          _mergeChats(history);
+        case LiveChatMessageReceived(:final message):
+          _mergeChats([message]);
+        case LiveChatErrorEvent(:final message):
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+          }
+        case LiveChatEnded():
+          if (mounted) setState(() => _chatEnded = true);
+      }
+    });
+    socket.connect();
+    // REST 兜底:预载历史(WS 尚未就绪或断线期间也能看到最近弹幕)
+    ref
+        .read(liveRepositoryProvider)
+        .messages(widget.room.id)
+        .then((list) {
+          if (mounted) _mergeChats(list);
+        })
+        .catchError((_) {});
+  }
+
+  /// 合并弹幕(按 id 去重;上限 100 条;自动滚到底部)。
+  void _mergeChats(List<LiveChatMessage> list) {
+    var added = false;
+    for (final m in list) {
+      if (_chatIds.add(m.id)) {
+        _chats.add(m);
+        added = true;
+      }
+    }
+    if (_chats.length > 100) {
+      _chats.removeRange(0, _chats.length - 100);
+      _chatIds
+        ..clear()
+        ..addAll(_chats.map((m) => m.id));
+    }
+    if (!added) return;
+    if (mounted) setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_chatScroll.hasClients) {
+        _chatScroll.jumpTo(_chatScroll.position.maxScrollExtent);
+      }
+    });
+  }
+
+  /// 发送弹幕:WS 优先;通道不可用时回退 REST(服务端同样广播,本地补显)。
+  Future<void> _sendChat() async {
+    final text = _chatInput.text.trim();
+    if (text.isEmpty || _chatEnded) return;
+    _chatInput.clear();
+    final socket = _chatSocket;
+    final sent = socket != null && !socket.ended && await socket.send(text);
+    if (sent) return; // WS 发送成功:广播(含本端回显)经事件流到达
+    try {
+      final message = await ref.read(liveRepositoryProvider).sendChat(widget.room.id, text);
+      _mergeChats([message]);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorText(e))));
+      }
+    }
   }
 
   Future<void> _join() async {
@@ -417,98 +502,58 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    widget.isMine
-                        ? '等待推流…\n请用 OBS/ffmpeg 向下方 RTMP 地址推流\n(画面将在推流开始后自动出现)'
-                        : '主播尚未推流',
+                    room.status == 'ended'
+                        ? '直播已结束'
+                        : (widget.isMine
+                            ? '等待推流…\n请用 OBS/ffmpeg 向下方 RTMP 地址推流\n(画面将在推流开始后自动出现)'
+                            : '主播尚未推流'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white38, height: 1.8),
                   ),
                 ],
               ),
             ),
-          // 主播信息 + 推流参数 + 推流状态
-          if (widget.isMine)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 100,
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.black54,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: room.streaming ? Colors.greenAccent : Colors.orangeAccent,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          room.streaming ? '推流中' : '等待推流',
-                          style: TextStyle(
-                            color: room.streaming ? Colors.greenAccent : Colors.orangeAccent,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Text(
-                          '推流参数(用 OBS 等工具推流)',
-                          style: TextStyle(color: Colors.white70, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    _StreamRow(
-                      label: 'RTMP 地址',
-                      value: room.rtmpUrl ?? '-',
-                      onCopy: () => _copy(room.rtmpUrl ?? ''),
-                    ),
-                    _StreamRow(
-                      label: '串流密钥',
-                      value: room.streamKey ?? '-',
-                      onCopy: () => _copy(room.streamKey ?? ''),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          // 底部操作栏
+          // 底部区域:主播面板 / 弹幕列表 / 弹幕输入框 / 操作栏
           Positioned(
             left: 16,
             right: 16,
-            bottom: 24,
-            child: Row(
+            bottom: 16,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (widget.isMine)
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _end,
-                      style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
-                      icon: const Icon(Icons.stop_circle_outlined),
-                      label: const Text('下播'),
-                    ),
-                  )
-                else
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _likeBusy ? null : _like,
-                      icon: const Icon(Icons.favorite_border, color: Colors.white),
-                      label: const Text('点赞', style: TextStyle(color: Colors.white)),
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Colors.white38),
+                if (widget.isMine) _AnchorPanel(room: room, onCopy: _copy),
+                if (_chats.isNotEmpty)
+                  _ChatList(chats: _chats, scrollController: _chatScroll),
+                _ChatInputBar(
+                  controller: _chatInput,
+                  enabled: room.status == 'living' && !_chatEnded,
+                  onSend: _sendChat,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    if (widget.isMine)
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _end,
+                          style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+                          icon: const Icon(Icons.stop_circle_outlined),
+                          label: const Text('下播'),
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _likeBusy ? null : _like,
+                          icon: const Icon(Icons.favorite_border, color: Colors.white),
+                          label: const Text('点赞', style: TextStyle(color: Colors.white)),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Colors.white38),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -520,6 +565,167 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
   void _copy(String text) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已复制')));
+  }
+}
+
+/// 主播面板:推流状态 + RTMP 地址/串流密钥(一键复制)。
+class _AnchorPanel extends StatelessWidget {
+  const _AnchorPanel({required this.room, required this.onCopy});
+
+  final LiveRoom room;
+  final void Function(String text) onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: room.streaming ? Colors.greenAccent : Colors.orangeAccent,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                room.streaming ? '推流中' : '等待推流',
+                style: TextStyle(
+                  color: room.streaming ? Colors.greenAccent : Colors.orangeAccent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Text(
+                '推流参数(用 OBS 等工具推流)',
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _StreamRow(
+            label: 'RTMP 地址',
+            value: room.rtmpUrl ?? '-',
+            onCopy: () => onCopy(room.rtmpUrl ?? ''),
+          ),
+          _StreamRow(
+            label: '串流密钥',
+            value: room.streamKey ?? '-',
+            onCopy: () => onCopy(room.streamKey ?? ''),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 弹幕列表:半透明气泡,自动滚到底部(最近 100 条)。
+class _ChatList extends StatelessWidget {
+  const _ChatList({required this.chats, required this.scrollController});
+
+  final List<LiveChatMessage> chats;
+  final ScrollController scrollController;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 150,
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListView.builder(
+        controller: scrollController,
+        padding: EdgeInsets.zero,
+        itemCount: chats.length,
+        itemBuilder: (context, i) {
+          final m = chats[i];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.black45,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${m.nickname}: ',
+                        style: const TextStyle(
+                          color: Colors.cyanAccent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      TextSpan(text: m.content, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                    ],
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 弹幕输入框(直播已结束或服务端不可达时禁用)。
+class _ChatInputBar extends StatelessWidget {
+  const _ChatInputBar({required this.controller, required this.enabled, required this.onSend});
+
+  final TextEditingController controller;
+  final bool enabled;
+  final Future<void> Function() onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: controller,
+            enabled: enabled,
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+            decoration: InputDecoration(
+              hintText: enabled ? '说点什么…' : '直播已结束',
+              hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+              filled: true,
+              fillColor: Colors.black45,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(20),
+                borderSide: BorderSide.none,
+              ),
+            ),
+            onSubmitted: (_) {
+              if (enabled) onSend();
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          onPressed: enabled ? onSend : null,
+          icon: const Icon(Icons.send, color: Colors.white, size: 18),
+          style: IconButton.styleFrom(backgroundColor: AppColors.secondary),
+        ),
+      ],
+    );
   }
 }
 

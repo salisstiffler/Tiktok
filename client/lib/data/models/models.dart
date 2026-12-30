@@ -353,6 +353,34 @@ class LiveRoom {
       );
 }
 
+/// 直播弹幕(阶段 6b):WS 实时广播,服务端仅保留内存历史(最近 50 条)。
+class LiveChatMessage {
+  const LiveChatMessage({
+    required this.id,
+    required this.userId,
+    required this.username,
+    required this.nickname,
+    required this.content,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String userId;
+  final String username;
+  final String nickname;
+  final String content;
+  final int createdAt;
+
+  factory LiveChatMessage.fromJson(Map<String, dynamic> json) => LiveChatMessage(
+        id: json['id'].toString(),
+        userId: json['userId']?.toString() ?? '',
+        username: json['username'] as String? ?? '',
+        nickname: json['nickname'] as String? ?? json['username'] as String? ?? '',
+        content: json['content'] as String? ?? '',
+        createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+      );
+}
+
 // ---------- 通知(阶段 7) ----------
 
 class NotificationItem {

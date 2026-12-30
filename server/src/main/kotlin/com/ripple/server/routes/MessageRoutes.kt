@@ -123,16 +123,16 @@ private suspend fun handleWsFrame(
     }
 }
 
-private val wsJson = Json { ignoreUnknownKeys = true }
+internal val wsJson = Json { ignoreUnknownKeys = true }
 
-private fun JsonObject.str(key: String): String? =
+internal fun JsonObject.str(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull
 
-private val JsonPrimitive.contentOrNull: String?
+internal val JsonPrimitive.contentOrNull: String?
     get() = if (isString) content else toString()
 
 /** WebSocket 握手鉴权:查询参数 token(JWT access token),失败抛异常由调用方断开。 */
-private fun authenticateWs(services: AppServices, token: String?): Long {
+internal fun authenticateWs(services: AppServices, token: String?): Long {
     if (token.isNullOrBlank()) throw UnauthorizedException("missing token")
     return runCatching {
         val config = services.appConfig

@@ -75,14 +75,20 @@
 
 ## 直播 /api/v1/live(阶段 6,已接 SRS 真实推流)
 - `GET /live/squares?limit` → 直播广场(不含推流参数;含 `streaming` 实时标记,服务端经 SRS API 批量探测)
-- `POST /live` `{title}` → `{id, anchor, title, status:"living", viewerCount, likeCount, streamKey, rtmpUrl, playUrl, streaming, startedAt}`(**仅此处返回推流参数,仅主播可见**)
+- `POST /live` `{title}` → `{id, anchor, title, status:"living", viewerCount, likeCount, streamKey, rtmpUrl, playUrl, streaming, startedAt}`(推流参数仅主播可见:`GET /live/{id}` 在请求者为主播本人时同样返回)
   - `rtmpUrl = rtmp://<SRS_RTMP_HOST>/live/{streamKey}`(OBS/ffmpeg 推流地址)
   - `playUrl = http://<SRS_HTTP_HOST>/live/{streamKey}.m3u8`(HLS 播放地址;Web 端播放器内部改用同路径 `.flv`,HTTP-FLV 低延迟)
   - 默认配置:SRS_RTMP_HOST=localhost:1935,SRS_HTTP_HOST=localhost:8088(SRS HTTP 8080 映射),SRS_API_BASE=http://localhost:1985
 - `GET /live/{id}` → `{live, viewers}`(在线人数;进入 +1;`live.streaming` 为 SRS 实时探测结果)
 - `GET /live/{id}?refresh=1` → 同上但**不增加观看计数**(客户端 5s 轮询专用,避免虚增人数)
 - `POST /live/{id}/events` `{type: "like"|"gift", count?}` → 返回最新 `{viewers, likeCount}`
-- `POST /live/{id}/end`(仅主播;结束后广场不再展示)
+- `POST /live/{id}/end`(仅主播;结束后广场不再展示;同时关闭弹幕房间并广播 live-ended)
+- `GET /live/{id}/messages?limit` → 弹幕历史(REST 兜底;内存最近 50 条,limit 上限 200,下播即清)
+- `POST /live/{id}/messages` `{content}` → 发送弹幕(REST 兜底,WS 不可用时使用;内容 1–200 字、同房间同用户 500ms 限速;成功即向全房间广播)
+- **WebSocket** `/api/v1/ws/live?token=<accessToken>&liveId=<id>`(实时弹幕通道,阶段 6b):
+  - 客户端 → `{"type":"chat","content":"..."}` / `{"type":"ping"}`
+  - 服务端 → `{"type":"connected","liveId":"...","history":[...]}`(入房即发最近历史)/ `{"type":"chat","data":{id,userId,username,nickname,content,createdAt}}`(广播)/ `{"type":"error","data":{"message":"..."}}` / `{"type":"live-ended"}`(主播下播,随后服务端关闭连接)/ `{"type":"pong"}`
+  - 客户端心跳 25s;断线指数退避重连,live-ended 停止重连;重连后历史随 connected 帧重发,客户端按消息 id 去重
 - SRS 不可达时 `streaming` 降级为 false(SrsClient 容错),不影响直播间其余功能
 
 ## 通知 /api/v1/notifications(阶段 7)

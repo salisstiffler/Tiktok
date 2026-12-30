@@ -145,3 +145,19 @@
   Web 端引入一个 vendor JS(mpegts.min.js,index.html 静态引入);
   规模化后:http_hook 回调替代轮询探测、多码率转码(SRS 原生支持 transcode)、
   边缘节点分发(SRS edge 集群)均为增量演进,接口不变。
+
+## ADR-018: 直播弹幕采用进程内网关 + 环形历史,REST 仅作兜底
+- 背景: 阶段 6b 直播弹幕。候选: ① Redis Pub/Sub 广播 + Redis 历史;② 进程内网关
+  (ConcurrentHashMap 路由表 + ArrayDeque 环形历史)+ REST 历史/发送兜底。
+- 决策: **进程内网关**(单实例部署,当前唯一部署形态)。
+  1. LiveChatGateway 维护 liveId→WS 会话路由表,广播直发全房间会话;
+     每房间 ArrayDeque 环形历史 cap=50,**仅内存、不落库、下播即清**——
+     弹幕为 ephemeral 互动,持久化价值低(回放规划在阶段 9,存视频而非弹幕文本)。
+  2. 发送双通道:WS 优先(`{"type":"chat"}` 帧),客户端 WS 失败回退
+     `POST /live/{id}/messages`;服务端广播逻辑共用(LiveService.sendChat)。
+  3. 安全/限速:内容 1–200 字;同房间同用户 500ms 限速;
+     WS 握手用查询参数 token 鉴权(同 ADR-012);status!=living 拒绝入房/发送。
+  4. 下播联动:endWithChatClose = 房间置 ended + 广播 live-ended + 关闭全部 WS + 清历史。
+- 后果: 多实例部署时广播需经 Redis Pub/Sub(与 ADR-008 一致,接口不变);
+  断线重连历史随 connected 帧重发,客户端按消息 id 去重,不丢不重;
+  历史仅 50 条,长直播早期弹幕不可回溯(接受,属产品取舍)。

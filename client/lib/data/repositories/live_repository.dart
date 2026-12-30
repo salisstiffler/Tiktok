@@ -59,6 +59,25 @@ class LiveRepository {
   Future<void> end(String liveId) async {
     await _client.dio.post('/live/$liveId/end');
   }
+
+  /// 弹幕历史(阶段 6b;REST 兜底通道,实时走 LiveChatSocket)。
+  Future<List<LiveChatMessage>> messages(String liveId, {int limit = 50}) async {
+    final response = await _client.dio.get(
+      '/live/$liveId/messages',
+      queryParameters: {'limit': limit},
+    );
+    final data = response.data['data'] as List<dynamic>? ?? [];
+    return data.map((e) => LiveChatMessage.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// 发送弹幕(REST 兜底;WS 可用时优先走 LiveChatSocket)。成功即广播,返回值为消息本身。
+  Future<LiveChatMessage> sendChat(String liveId, String content) async {
+    final response = await _client.dio.post(
+      '/live/$liveId/messages',
+      data: {'content': content},
+    );
+    return LiveChatMessage.fromJson(response.data['data'] as Map<String, dynamic>);
+  }
 }
 
 final liveRepositoryProvider = Provider<LiveRepository>(

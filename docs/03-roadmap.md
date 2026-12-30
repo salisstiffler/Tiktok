@@ -2,7 +2,7 @@
 
 原则:每个阶段结束都产出**可运行、可验证**的增量;文档与代码同步更新。
 
-> 状态速览(2026-12-30):阶段 0–7 已完成并通过浏览器端到端验证;**阶段 8a 分段拍摄管线已完成**(服务端 concat + 客户端拍摄页重构);**阶段 6 直播已接 SRS 真实推流**(Web HTTP-FLV / 移动端 HLS,E2E 通过);阶段 8 余下项为后续规划。
+> 状态速览(2026-12-30):阶段 0–7 已完成并通过浏览器端到端验证;**阶段 8a 分段拍摄管线已完成**(服务端 concat + 客户端拍摄页重构);**阶段 6 直播已接 SRS 真实推流**(Web HTTP-FLV / 移动端 HLS,E2E 通过);**阶段 6b 直播弹幕已完成**(WS 实时 + REST 兜底,浏览器双端验证);阶段 8 余下项为后续规划。
 > 各阶段"实际落地范围"与原始设计的差异在条目内注明。
 
 ---
@@ -75,7 +75,11 @@
   - 流媒体:SRS 5(ossrs/srs:5,docker)RTMP 1935 推流、HTTP 8088(宿主)分发 HLS + HTTP-FLV,已纳入 docker-compose.yml
   - 客户端:Web 端 mpegts.js 播 HTTP-FLV(静音起播 + 点击开声音,HtmlElementView 挂载);移动端 video_player 播 HLS;直播间 5s 轮询观众数/推流状态;广场卡片 LIVE/未推流徽章;主播面板显示"推流中/等待推流"
   - 播放器选型:评估 fvp(纯 Dart)后因其无 Web 支持改用 mpegts.js(条件导出:web/mobile 双实现)
-- 差异说明:直播信令 WS、弹幕、礼物、封禁、回放、多码率转码未实装。
+- [x] **直播弹幕(2026-12-30,阶段 6b)**:
+  - 服务端:LiveChatGateway(liveId→WS 会话路由表 + 每房间内存环形历史 cap=50);`GET/POST /live/{id}/messages`(历史/发送,REST 兜底);WS `/api/v1/ws/live`(token+liveId 查询参数鉴权,入房发 connected+history,下播广播 live-ended 并关闭);内容 1–200 字、同房间同用户 500ms 限速;下播同步关闭弹幕房间
+  - 客户端:LiveChatSocket(每房间实例,25s 心跳,指数退避重连,live-ended 停止重连);直播间弹幕列表(半透明气泡、自动滚底、上限 100 条)+ 输入框;发送 WS 优先、失败回退 REST;按消息 id 合并去重
+  - 验证:server\e2e-livechat.ps1 全过(10 步,含 REST 发送兜底);浏览器双端验证(主播推流发弹幕 → 观众收到并回复 → 下播 live-ended 输入框禁用)
+- 差异说明:礼物、封禁、回放、多码率转码、弹幕持久化(历史仅内存,下播即清)未实装。
 
 **验收**: ffmpeg 推流 → SRS 检测 streaming=true → FLV 头校验(46 4C 56 01)→ HLS m3u8 可拉(server\e2e-live.ps1 全过);浏览器进入直播间真实出画(见下轮浏览器验证)。
 

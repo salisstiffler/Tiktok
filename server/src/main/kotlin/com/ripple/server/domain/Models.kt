@@ -236,6 +236,21 @@ data class LiveDetailDto(
     val viewers: Long,
 )
 
+/** 直播弹幕(阶段 6b):WS 实时广播 + 内存环形历史(最近 50 条,不持久化)。 */
+@Serializable
+data class LiveChatMessage(
+    val id: String,
+    val userId: String,
+    val username: String,
+    val nickname: String,
+    val content: String,
+    val createdAt: Long,
+)
+
+/** 弹幕发送请求(REST 兜底通道;实时优先走 /ws/live)。 */
+@Serializable
+data class LiveChatSendRequest(val content: String)
+
 // ---------- 行为埋点(阶段 8c) ----------
 
 /** 单条观看事件(客户端上报)。type: view|finish;progress ∈ [0,1];dwellMs 为停留时长。 */

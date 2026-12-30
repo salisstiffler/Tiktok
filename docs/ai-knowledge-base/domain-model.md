@@ -66,7 +66,7 @@ published → 作者软删(删除视频接口)
 
 ### Live
 `id, anchor_id, title, status (living|ended|banned), stream_key (unique,64), viewer_peak, started_at, ended_at?`
-**实现差异**:REST 生命周期(开播/进入/点赞事件/下播)已接 SRS 真实流媒体——开播生成 64 位随机 streamKey 并产出 RTMP 推流地址;流是否在播以 SRS API 实时探测(`streaming` 字段,非落库);直播弹幕/礼物未实装。
+**实现差异**:REST 生命周期(开播/进入/点赞事件/下播)已接 SRS 真实流媒体——开播生成 64 位随机 streamKey 并产出 RTMP 推流地址;流是否在播以 SRS API 实时探测(`streaming` 字段,非落库)。弹幕(阶段 6b)为内存实现:`LiveChatMessage: id, liveId, userId, username, nickname, content, createdAt`,每房间环形历史 cap=50(不落库,下播即清),WS 实时广播 + REST 历史/发送兜底;礼物未实装。
 
 ### Notification
 `id, user_id, actor_id?, type (like|comment|follow|system), target_type?, target_id?, video_id?, content?, read, created_at`

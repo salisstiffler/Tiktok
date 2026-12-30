@@ -3,9 +3,11 @@ package com.ripple.server.services
 import com.ripple.server.config.AppConfig
 import com.ripple.server.domain.CreateLiveRequest
 import com.ripple.server.domain.ForbiddenException
+import com.ripple.server.domain.LiveChatMessage
 import com.ripple.server.domain.LiveDto
 import com.ripple.server.domain.LiveEventRequest
 import com.ripple.server.domain.NotFoundException
+import com.ripple.server.plugins.LiveChatGateway
 import com.ripple.server.repositories.LiveRepository
 import com.ripple.server.repositories.UserRepository
 import java.util.concurrent.ConcurrentHashMap
@@ -16,13 +18,15 @@ import java.util.concurrent.atomic.AtomicLong
  * - 直播元数据管理(开播/下播/广场/详情)与信令事件(点赞/评论计数);
  * - 推流/拉流地址指向 SRS:RTMP 推流 + HLS 拉流(m3u8),见 AppConfig.srs*;
  * - streaming 标记来自 SrsClient 查询 SRS API;SRS 不可达时降级为 false,不影响元数据接口;
- * - 在线人数为内存计数(开发);生产应接 Redis(见 ADR-017)。
+ * - 在线人数为内存计数(开发);生产应接 Redis(见 ADR-017);
+ * - 弹幕(阶段 6b):经 [LiveChatGateway] WS 广播 + 内存环形历史(不持久化)。
  */
 class LiveService(
     private val lives: LiveRepository,
     private val users: UserRepository,
     private val srs: SrsClient,
     private val config: AppConfig,
+    private val chatGateway: LiveChatGateway,
 ) {
     /** 直播间在线人数(内存,开发模式)。 */
     private val viewers = ConcurrentHashMap<Long, AtomicLong>()
@@ -42,11 +46,12 @@ class LiveService(
         }
     }
 
-    fun detail(liveId: Long): LiveDto {
+    /** 直播详情;请求者是主播本人时附带 RTMP 推流参数(仅主播可见)。 */
+    fun detail(liveId: Long, requesterId: Long): LiveDto {
         val row = lives.findById(liveId) ?: throw NotFoundException("live not found")
         return row.toDto(
             anchor = row.anchorId,
-            includeStream = false,
+            includeStream = requesterId == row.anchorId,
             streaming = srs.isLive(row.streamKey),
         )
     }
@@ -89,6 +94,57 @@ class LiveService(
         if (row.anchorId != userId) throw ForbiddenException()
         lives.end(liveId)
         viewers.remove(liveId)
+    }
+
+    // ---- 弹幕(阶段 6b)----
+
+    /** 校验直播存在且在进行中(弹幕 WS 入房用)。 */
+    fun requireLiving(liveId: Long) {
+        val row = lives.findById(liveId) ?: throw NotFoundException("live not found")
+        if (row.status != "living") throw com.ripple.server.domain.BadRequestException("live not living")
+    }
+
+    /** 同用户同房间弹幕限速(简单防刷屏):500ms 一条。 */
+    private val lastChatAt = ConcurrentHashMap<String, Long>()
+
+    /** 弹幕历史(REST 兜底 / 新连接初始化)。 */
+    fun chatHistory(liveId: Long, limit: Int): List<LiveChatMessage> {
+        lives.findById(liveId) ?: throw NotFoundException("live not found")
+        return chatGateway.historyOf(liveId, limit)
+    }
+
+    /**
+     * 发送弹幕:校验直播在进行中 + 内容长度 + 限速,组装消息后广播。
+     * 返回的消息即广播内容(发送方经 WS 回显,无需单独 echo)。
+     */
+    suspend fun sendChat(liveId: Long, userId: Long, content: String): LiveChatMessage {
+        val row = lives.findById(liveId) ?: throw NotFoundException("live not found")
+        if (row.status != "living") throw com.ripple.server.domain.BadRequestException("live not living")
+        val text = content.trim()
+        if (text.length !in 1..200) throw com.ripple.server.domain.BadRequestException("content must be 1-200 characters")
+        val key = "$liveId:$userId"
+        val now = System.currentTimeMillis()
+        val last = lastChatAt[key]
+        if (last != null && now - last < 500) throw com.ripple.server.domain.BadRequestException("too fast")
+        lastChatAt[key] = now
+        val user = users.findById(userId)?.toDto() ?: throw NotFoundException("user not found")
+        val message = LiveChatMessage(
+            id = chatGateway.nextId(),
+            userId = userId.toString(),
+            username = user.username,
+            nickname = user.nickname,
+            content = text,
+            createdAt = now,
+        )
+        chatGateway.broadcast(liveId, message)
+        return message
+    }
+
+    /** 下播收尾:广播 live-ended 并清理房间(WS 网关 + 限速表)。 */
+    suspend fun endWithChatClose(liveId: Long, userId: Long) {
+        end(liveId, userId)
+        chatGateway.closeRoom(liveId)
+        lastChatAt.keys.removeIf { it.startsWith("$liveId:") }
     }
 
     private val likeCounts = ConcurrentHashMap<Long, AtomicLong>()
