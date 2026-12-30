@@ -71,6 +71,7 @@ fun Application.configureRouting(services: AppServices) {
                 messageRoutes(services)     // 阶段 5:私信 REST
                 liveRoutes(services)        // 阶段 6:直播(开发模式)
                 notificationRoutes(services) // 阶段 7:通知
+                deviceRoutes(services)       // 阶段 8b:推送设备
             }
         }
 

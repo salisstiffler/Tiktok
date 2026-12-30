@@ -86,3 +86,25 @@
   后续可改异步任务);分段会话与单段会话共用同一张表,语义靠调用方约定。
   客户端 camera 插件经条件导入接入(移动端真实录制,Web 降级文件分段),避免实验性
   camera_web 影响主流程稳定性。
+
+## ADR-014: 推送用 PushDispatcher 抽象,凭证未定先日志占位
+- 背景: 阶段 8b 需要"通知 → 移动端推送"链路。APNs 需 Apple 开发者账号 + 证书/密钥,
+  FCM 需 Firebase 项目配置;单人开发阶段凭证不可得,但链路结构应先立住。
+- 决策: 服务端定义 `PushDispatcher` 接口(`dispatch(userId, title, body)`),
+  提供 `LoggingPushDispatcher`(开发默认,slf4j 日志占位)与 `NoopPushDispatcher`。
+  通知落库成功后同步调用分发,**分发失败仅记日志、绝不回滚/影响主流程**。
+  设备令牌经 `POST /devices/register` 上报,存 devices 表
+  (唯一索引 user_id+platform+push_token 保证幂等,重复注册只刷新 updated_at)。
+- 后果: 接 FCM/APNs 时只需新增实现类并在 AppServices 替换注入,路由/表结构零改动;
+  生产化时建议改为异步队列(Redis)分发 + 令牌合法性校验(FCM 注册响应)。
+  客户端暂不集成 firebase_messaging(避免引入 Google 服务依赖拖慢 Web/桌面构建),
+  令牌上报端点已就绪。
+
+## ADR-015: 客户端草稿箱按平台条件实现(移动端文件持久化,Web 内存)
+- 背景: 拍摄页需要"草稿箱"(段文件 + 描述暂存,恢复/删除)。移动端有文件系统;
+  Web 端 localStorage ~5MB 且视频段动辄数十 MB,不宜入库。
+- 决策: `DraftStore` 经条件导出(draft_store.dart → mobile/web 两实现),与相机桩同模式。
+  移动端:文档目录 `drafts/{id}/`(meta.json + seg_*.mp4),list 扫目录读 meta(损坏条目跳过);
+  Web 端:静态内存字典,刷新丢失,UI 明确提示"草稿不持久"。
+- 后果: 共享类型(DraftMeta/DraftSegmentMeta)抽到 draft_types.dart 供两侧与拍摄页引用;
+  后续如需 Web 草稿,可用 IndexedDB(段字节存 blob)替换 Web 实现,接口不变。

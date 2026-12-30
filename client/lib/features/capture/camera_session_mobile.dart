@@ -1,42 +1,92 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 
-/// 移动端真实相机会话(阶段 8 分段拍)。
+/// 相机创建失败原因(拍摄页据此给出不同引导文案)。
+enum CameraFailure { noCamera, permissionDenied, initFailed }
+
+/// 移动端真实相机会话(阶段 8 分段拍;8b 权限引导+前后摄像头切换)。
 ///
-/// 默认后置摄像头,高分辨率 + 音频;录制产物为临时 MP4 文件,
-/// [stopRecording] 读为字节交由上传管线(服务端 FFmpeg 拼接转码)。
+/// 默认后置摄像头,高分辨率;麦克风未授权时降级为无声录制
+/// (避免 enableAudio 导致 initialize 直接失败)。录制产物为临时
+/// MP4 文件,[stopRecording] 读为字节交由上传管线(服务端 FFmpeg 拼接转码)。
 class CameraSession {
-  CameraSession._(this._controller);
+  CameraSession._(this._controller, this._cameras, this._enableAudio);
 
-  final CameraController _controller;
+  CameraController _controller;
+  final List<CameraDescription> _cameras;
+  final bool _enableAudio;
+  int _lensIndex = 0;
 
-  /// 尝试打开相机;无摄像头/用户拒绝权限/初始化失败均返回 null(拍摄页自动降级)。
-  static Future<CameraSession?> tryCreate() async {
+  /// 尝试打开相机。返回 (会话, 失败原因);成功时原因为 null。
+  static Future<(CameraSession?, CameraFailure?)> tryCreate() async {
     List<CameraDescription> cameras;
     try {
       cameras = await availableCameras();
     } catch (_) {
-      return null;
+      return (null, CameraFailure.noCamera);
     }
-    if (cameras.isEmpty) return null;
+    if (cameras.isEmpty) return (null, CameraFailure.noCamera);
+
+    // 权限引导:相机必须授予;麦克风拒绝则降级无声录制。
+    final cameraStatus = await Permission.camera.request();
+    if (!cameraStatus.isGranted) return (null, CameraFailure.permissionDenied);
+    PermissionStatus micStatus;
+    try {
+      micStatus = await Permission.microphone.request();
+    } catch (_) {
+      micStatus = PermissionStatus.denied;
+    }
+    final enableAudio = micStatus.isGranted;
+
     final back = cameras.where((c) => c.lensDirection == CameraLensDirection.back);
+    final preferred = back.isEmpty ? cameras.first : back.first;
     final controller = CameraController(
-      back.isEmpty ? cameras.first : back.first,
+      preferred,
       ResolutionPreset.high,
-      enableAudio: true,
+      enableAudio: enableAudio,
     );
     try {
       await controller.initialize();
     } catch (_) {
-      // 常见原因:用户未授予相机权限、设备占用。降级为文件选择。
-      return null;
+      // 常见原因:设备占用、驱动异常。降级为文件选择。
+      return (null, CameraFailure.initFailed);
     }
-    return CameraSession._(controller);
+    final session = CameraSession._(controller, cameras, enableAudio);
+    session._lensIndex = cameras.indexOf(preferred);
+    return (session, null);
   }
 
   bool get isReady => _controller.value.isInitialized;
 
   bool get isRecording => _controller.value.isRecordingVideo;
+
+  /// 是否支持前后摄像头切换(多于一个镜头)。
+  bool get canSwitchCamera => _cameras.length > 1;
+
+  /// 切换前后摄像头:camera 0.12 无 switchCamera,先初始化新镜头再释放旧的。
+  /// 成功后调用方需 setState 重建预览;失败保留原镜头并返回 false。
+  Future<bool> switchCamera() async {
+    if (!isReady || _cameras.length < 2) return false;
+    final nextIndex = (_lensIndex + 1) % _cameras.length;
+    if (nextIndex == _lensIndex) return false;
+    final fresh = CameraController(
+      _cameras[nextIndex],
+      ResolutionPreset.high,
+      enableAudio: _enableAudio,
+    );
+    try {
+      await fresh.initialize();
+    } catch (_) {
+      return false; // 新镜头初始化失败:保留当前镜头
+    }
+    try {
+      await _controller.dispose();
+    } catch (_) {}
+    _controller = fresh;
+    _lensIndex = nextIndex;
+    return true;
+  }
 
   Widget buildPreview(BuildContext context) => CameraPreview(_controller);
 

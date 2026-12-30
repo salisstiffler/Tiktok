@@ -9,6 +9,8 @@ import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/repositories/upload_repository.dart';
 import 'camera_session.dart';
+import 'draft_store.dart';
+import 'draft_types.dart';
 import 'segment_recording.dart';
 
 /// 拍摄/发布页(阶段 8 重构):分段拍。
@@ -34,9 +36,14 @@ class _CapturePageState extends ConsumerState<CapturePage> {
   // ---- 相机 ----
   CameraSession? _camera;
   bool _cameraTried = false;
+  CameraFailure? _cameraFailure; // null=成功或 Web 降级;非 null 给出对应引导
   bool _recording = false;
   int _recordMs = 0;
   Timer? _recordTimer;
+
+  // ---- 草稿箱(阶段 8b)----
+  final DraftStore _draftStore = DraftStore();
+  List<DraftMeta> _drafts = [];
 
   // ---- 分段与上传 ----
   final List<SegmentRecording> _segments = [];
@@ -49,18 +56,47 @@ class _CapturePageState extends ConsumerState<CapturePage> {
   void initState() {
     super.initState();
     _initCamera();
+    _refreshDrafts();
   }
 
   Future<void> _initCamera() async {
-    final session = await CameraSession.tryCreate();
+    final (session, failure) = await CameraSession.tryCreate();
     if (!mounted) {
       await session?.dispose();
       return;
     }
     setState(() {
       _camera = session;
+      _cameraFailure = failure;
       _cameraTried = true;
     });
+  }
+
+  /// 权限被拒后重试(重新走权限请求流程)。
+  Future<void> _retryCamera() async {
+    setState(() {
+      _cameraTried = false;
+      _cameraFailure = null;
+    });
+    await _initCamera();
+  }
+
+  Future<void> _switchCamera() async {
+    final cam = _camera;
+    if (cam == null || _recording) return;
+    final ok = await cam.switchCamera();
+    if (!mounted) return;
+    if (ok) {
+      setState(() {}); // 控制器已更换,重建预览
+    } else {
+      _showError('切换摄像头失败');
+    }
+  }
+
+  Future<void> _refreshDrafts() async {
+    final metas = await _draftStore.list();
+    if (!mounted) return;
+    setState(() => _drafts = metas);
   }
 
   @override
@@ -241,10 +277,149 @@ class _CapturePageState extends ConsumerState<CapturePage> {
     });
   }
 
+  // ---- 草稿箱(阶段 8b)----
+
+  Future<void> _saveDraft() async {
+    if (_segments.isEmpty) {
+      _showError('还没有可保存的内容');
+      return;
+    }
+    if (_recording) await _toggleRecord(); // 录制中保存:先收尾当前段
+    try {
+      await _draftStore.save(
+        description: _descController.text.trim(),
+        segments: _segments,
+      );
+      _descController.clear();
+      setState(() => _segments.clear());
+      await _refreshDrafts();
+      _showInfo('已保存到草稿箱');
+    } catch (e) {
+      _showError('保存草稿失败:${apiErrorText(e)}');
+    }
+  }
+
+  Future<void> _restoreDraft(DraftMeta draft) async {
+    if (_segments.isNotEmpty) {
+      _showError('请先完成或清空当前内容,再恢复草稿');
+      return;
+    }
+    final loaded = await _draftStore.load(draft.id);
+    if (!mounted) return;
+    if (loaded == null) {
+      _showError('草稿已损坏,请删除后重试');
+      await _refreshDrafts();
+      return;
+    }
+    setState(() {
+      _segments.addAll(loaded.segments);
+      _descController.text = loaded.description;
+    });
+    await _draftStore.delete(draft.id);
+    await _refreshDrafts();
+    _showInfo('草稿已恢复');
+  }
+
+  Future<void> _deleteDraft(DraftMeta draft) async {
+    await _draftStore.delete(draft.id);
+    await _refreshDrafts();
+  }
+
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: Colors.red.shade700),
+    );
+  }
+
+  void _showInfo(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  void _showDraftSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.grey.shade900,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final metas = _drafts;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Row(
+                  children: [
+                    const Text('草稿箱',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white)),
+                    const Spacer(),
+                    if (!_draftStore.persistent)
+                      const Text('当前浏览器版本的草稿不持久',
+                          style: TextStyle(
+                              color: AppColors.textSecondary, fontSize: 11)),
+                  ],
+                ),
+              ),
+              if (metas.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Text('暂无草稿',
+                      style: TextStyle(color: AppColors.textSecondary)),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: metas.length,
+                    itemBuilder: (context, i) {
+                      final d = metas[i];
+                      final t = DateTime.fromMillisecondsSinceEpoch(d.createdAt);
+                      return ListTile(
+                        title: Text(
+                          d.description.isEmpty ? '(无描述)' : d.description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        subtitle: Text(
+                          '${d.segmentCount} 段 · ${d.sizeLabel} · '
+                          '${t.month}/${t.day} '
+                          '${t.hour}:${t.minute.toString().padLeft(2, '0')}',
+                          style: const TextStyle(
+                              color: AppColors.textSecondary, fontSize: 12),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextButton(
+                              onPressed: () {
+                                Navigator.of(sheetContext).pop();
+                                _restoreDraft(d);
+                              },
+                              child: const Text('恢复'),
+                            ),
+                            IconButton(
+                              onPressed: () => _deleteDraft(d),
+                              icon: const Icon(Icons.delete_outline,
+                                  color: Colors.redAccent),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -279,10 +454,27 @@ class _CapturePageState extends ConsumerState<CapturePage> {
                       fontWeight: FontWeight.bold,
                       color: Colors.white)),
               const Spacer(),
+              IconButton(
+                onPressed: _showDraftSheet,
+                icon: Badge(
+                  isLabelVisible: _drafts.isNotEmpty,
+                  label: Text('${_drafts.length}'),
+                  child: const Icon(Icons.folder_open, color: Colors.white70),
+                ),
+                tooltip: '草稿箱',
+              ),
               if (_cameraTried && _camera == null)
-                const Text('Web 端暂不支持内置相机,可选择文件分段上传',
-                    style: TextStyle(
-                        color: AppColors.textSecondary, fontSize: 12)),
+                Text(
+                  _cameraFailure == CameraFailure.permissionDenied
+                      ? '相机权限未授予,录制不可用'
+                      : _cameraFailure == CameraFailure.noCamera
+                          ? '未检测到相机,可选择文件分段上传'
+                          : _cameraFailure == CameraFailure.initFailed
+                              ? '相机初始化失败,可选择文件分段上传'
+                              : '暂不支持内置相机,可选择文件分段上传',
+                  style: const TextStyle(
+                      color: AppColors.textSecondary, fontSize: 12),
+                ),
             ],
           ),
         ),
@@ -304,6 +496,20 @@ class _CapturePageState extends ConsumerState<CapturePage> {
                               top: 12,
                               left: 12,
                               child: _buildRecordBadge(),
+                            ),
+                          if (_camera!.canSwitchCamera && !_recording)
+                            Positioned(
+                              bottom: 12,
+                              right: 12,
+                              child: IconButton.filled(
+                                onPressed: _switchCamera,
+                                icon: const Icon(Icons.cameraswitch),
+                                tooltip: '切换前后摄像头',
+                                style: IconButton.styleFrom(
+                                  backgroundColor:
+                                      Colors.black.withValues(alpha: 0.5),
+                                ),
+                              ),
                             ),
                         ],
                       ),
@@ -352,6 +558,12 @@ class _CapturePageState extends ConsumerState<CapturePage> {
                     icon: const Icon(Icons.video_library),
                     tooltip: '添加视频文件作为分段',
                   ),
+                  // 保存到草稿箱(阶段 8b)
+                  IconButton.filledTonal(
+                    onPressed: (_segments.isEmpty || _recording) ? null : _saveDraft,
+                    icon: const Icon(Icons.save_alt),
+                    tooltip: '保存到草稿箱',
+                  ),
                   // 录制按钮(仅移动端有相机时)
                   if (_camera != null)
                     _buildRecordButton(),
@@ -377,6 +589,7 @@ class _CapturePageState extends ConsumerState<CapturePage> {
   }
 
   Widget _buildPreviewPlaceholder() {
+    final denied = _cameraFailure == CameraFailure.permissionDenied;
     return Container(
       width: 220,
       height: 380,
@@ -385,14 +598,30 @@ class _CapturePageState extends ConsumerState<CapturePage> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade700),
       ),
-      child: const Column(
+      child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.videocam_off, size: 48, color: AppColors.textSecondary),
-          SizedBox(height: 12),
-          Text('相机预览不可用\n请添加视频文件',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary, height: 1.6)),
+          Icon(
+            denied ? Icons.lock_outline : Icons.videocam_off,
+            size: 48,
+            color: AppColors.textSecondary,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            denied
+                ? '相机权限未授予\n请在系统设置中允许后重试'
+                : '相机预览不可用\n请添加视频文件',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+                color: AppColors.textSecondary, height: 1.6),
+          ),
+          if (denied) ...[
+            const SizedBox(height: 16),
+            FilledButton.tonal(
+              onPressed: _cameraTried ? _retryCamera : null,
+              child: const Text('重试'),
+            ),
+          ],
         ],
       ),
     );

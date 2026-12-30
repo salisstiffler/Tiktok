@@ -187,6 +187,17 @@ object ModerationReports : Table("moderation_reports") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/** 推送设备(V4__devices.sql)。platform: android|ios|web。 */
+object Devices : Table("devices") {
+    val id = long("id").autoIncrement()
+    val userId = long("user_id").references(Users.id)
+    val platform = varchar("platform", 16)
+    val pushToken = text("push_token")
+    val createdAt = long("created_at")
+    val updatedAt = long("updated_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
 /** 通知(V3__notifications.sql)。type: like|comment|follow|system。 */
 object Notifications : Table("notifications") {
     val id = long("id").autoIncrement()

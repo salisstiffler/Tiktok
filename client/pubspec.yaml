@@ -19,6 +19,8 @@ dependencies:
   web_socket_channel: ^3.0.1
   camera: ^0.12.2 # 阶段 8:移动端内置相机录制(分段拍);Web 端经条件导入降级为文件选择
   cross_file: ^0.3.4+2 # 相机录制产物 XFile 字节读取
+  permission_handler: ^12.0.0 # 阶段 8b:相机/麦克风权限引导
+  path_provider: ^2.1.5 # 阶段 8b:草稿箱文件持久化(移动端)
 
 dev_dependencies:
   flutter_test:

@@ -29,7 +29,12 @@ class AppServices(config: AppConfig) {
 
     // 阶段 7:通知(先构造:UserService / InteractionService 需要写入通知)
     val notificationRepository = NotificationRepository()
-    val notificationService = NotificationService(notificationRepository, userRepository)
+
+    // 阶段 8b:推送设备与分发(开发默认 LoggingPushDispatcher;生产接 FCM/APNs)
+    val deviceRepository = com.ripple.server.repositories.DeviceRepository()
+    val pushDispatcher: PushDispatcher = LoggingPushDispatcher()
+
+    val notificationService = NotificationService(notificationRepository, userRepository, deviceRepository, pushDispatcher)
 
     val userService = UserService(userRepository, videoRepository, interactionRepository, notificationService)
     val videoService = VideoService(videoRepository, userRepository, interactionRepository)

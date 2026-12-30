@@ -234,6 +234,22 @@ data class LiveDetailDto(
     val viewers: Long,
 )
 
+// ---------- 推送设备(阶段 8b) ----------
+
+@Serializable
+data class RegisterDeviceRequest(
+    val platform: String, // android | ios | web
+    val pushToken: String,
+)
+
+@Serializable
+data class DeviceDto(
+    val id: String,
+    val platform: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
 // ---------- 通知(阶段 7) ----------
 
 @Serializable

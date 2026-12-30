@@ -86,6 +86,13 @@
 - `POST /notifications/{id}/read` → 单条已读
 - `POST /notifications/read-all` → 全部已读
 - 通知触发:点赞视频 / 评论视频 / 被关注(写入 notifications 表,客户端收件箱铃铛展示角标)
+- 阶段 8b:通知写入后向接收者已注册设备经 `PushDispatcher` 分发推送(开发实现仅日志,生产接 FCM/APNs)
+
+## 推送设备 /api/v1/devices(阶段 8b)
+- `POST /devices/register` body `{platform: "android"|"ios"|"web", pushToken}` → `{id, platform, createdAt, updatedAt}`(同 user+platform+token 幂等,只刷新 updatedAt)
+- `GET /devices` → `[{id, platform, createdAt, updatedAt}]`(按 updatedAt 倒序)
+- `DELETE /devices/{id}` → 注销自己的设备(非本人/不存在返回 1004)
+- 令牌由客户端 Firebase Messaging / APNs 获取后上报;服务端只存储与分发,不做令牌合法性校验(生产应校验 FCM 注册响应)
 
 ## 错误码约定(节选)
 | code | 含义 |
