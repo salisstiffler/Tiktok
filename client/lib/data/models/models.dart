@@ -14,6 +14,7 @@ class User {
     this.blockedByMe = false,
     this.blockedMe = false,
     this.status = 'active',
+    this.teenMode = false,
   });
 
   final String id;
@@ -37,6 +38,9 @@ class User {
   /// 阶段 7d:账号状态(active | banned | deleted)。
   final String status;
 
+  /// 阶段 7f:青少年模式是否开启。
+  final bool teenMode;
+
   factory User.fromJson(Map<String, dynamic> json) => User(
         id: json['id'] as String,
         username: json['username'] as String? ?? '',
@@ -50,6 +54,7 @@ class User {
         blockedByMe: json['blockedByMe'] as bool? ?? false,
         blockedMe: json['blockedMe'] as bool? ?? false,
         status: json['status'] as String? ?? 'active',
+        teenMode: json['teenMode'] as bool? ?? false,
       );
 }
 

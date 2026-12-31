@@ -26,6 +26,13 @@ fun Route.userRoutes(services: AppServices) {
         call.respond(ApiResponse.success(services.dataExportService.export(call.currentUserId())))
     }
 
+    // 阶段 7f:青少年模式开关(enable 设 4 位 PIN;disable 校验 PIN)
+    post("/users/me/teen-mode") {
+        val request = call.receive<com.ripple.server.domain.TeenModeRequest>()
+        val enabled = services.teenModeService.toggle(call.currentUserId(), request.action, request.pin)
+        call.respond(ApiResponse.success(mapOf("teenMode" to enabled.toString())))
+    }
+
     patch("/users/me") {
         val request = call.receive<UpdateProfileRequest>()
         services.userService.updateProfile(call.currentUserId(), request)

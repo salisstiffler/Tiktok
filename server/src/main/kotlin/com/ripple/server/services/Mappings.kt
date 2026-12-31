@@ -29,6 +29,7 @@ internal fun UserRow.toDto(
     blockedByMe = blockedByMe,
     blockedMe = blockedMe,
     status = status,
+    teenMode = teenMode,
 )
 
 internal fun VideoRow.toDto(

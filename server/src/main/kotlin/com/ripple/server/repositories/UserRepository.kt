@@ -30,6 +30,10 @@ data class UserRow(
     val followerCount: Long,
     val followingCount: Long,
     val createdAt: Long,
+    /** 阶段 7f:青少年模式。 */
+    val teenMode: Boolean = false,
+    /** 阶段 7f:青少年模式 PIN 的 SHA-256 哈希(未开启时为 null)。 */
+    val teenModePinHash: String? = null,
 )
 
 fun ResultRow.toUserRow(): UserRow = UserRow(
@@ -45,6 +49,8 @@ fun ResultRow.toUserRow(): UserRow = UserRow(
     followerCount = this[Users.followerCount],
     followingCount = this[Users.followingCount],
     createdAt = this[Users.createdAt],
+    teenMode = this[Users.teenMode],
+    teenModePinHash = this[Users.teenModePin],
 )
 
 class UserRepository {
@@ -111,6 +117,22 @@ class UserRepository {
             Users.selectAll().where { Users.id eq userId }.limit(1)
                 .firstOrNull()?.get(Users.status) == "banned"
         }
+
+    /** 阶段 7f:青少年模式是否开启(礼物/私信/开播限制点校验)。 */
+    fun isTeenMode(userId: Long): Boolean =
+        transaction {
+            Users.selectAll().where { Users.id eq userId }.limit(1)
+                .firstOrNull()?.get(Users.teenMode) ?: false
+        }
+
+    /** 阶段 7f:开关青少年模式;enabled=true 时写入 PIN 哈希,关闭时清空。返回受影响行数。 */
+    fun setTeenMode(userId: Long, enabled: Boolean, pinHash: String?): Int = transaction {
+        Users.update({ Users.id eq userId }) {
+            it[Users.teenMode] = enabled
+            it[Users.teenModePin] = if (enabled) pinHash else null
+            it[Users.updatedAt] = System.currentTimeMillis()
+        }
+    }
 
     /** 吊销某用户全部 refresh token(封禁时调用,阻止刷新续期)。 */
     fun revokeAllRefreshTokens(userId: Long): Int = transaction {

@@ -41,6 +41,8 @@ class GiftService(
      * 弹幕 content 为"送达 {icon} {name} x{count}",客户端按 giftName 渲染礼物样式。
      */
     suspend fun send(liveId: Long, senderId: Long, giftId: String, count: Int): SendGiftResponse {
+        // 阶段 7f:青少年模式禁止发送礼物
+        if (users.isTeenMode(senderId)) throw BadRequestException("teen mode: gifting is disabled")
         val live = lives.findById(liveId) ?: throw NotFoundException("live not found")
         if (live.status != "living") throw BadRequestException("live not living")
         if (live.anchorId == senderId) throw BadRequestException("cannot send gift to yourself")

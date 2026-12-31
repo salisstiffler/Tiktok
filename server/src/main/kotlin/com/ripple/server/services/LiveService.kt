@@ -32,6 +32,8 @@ class LiveService(
     private val viewers = ConcurrentHashMap<Long, AtomicLong>()
 
     fun create(anchorId: Long, request: CreateLiveRequest): LiveDto {
+        // 阶段 7f:青少年模式禁止开播
+        if (users.isTeenMode(anchorId)) throw ForbiddenException("teen mode: live is disabled")
         require(request.title.trim().length in 1..128) { "title must be 1-128 characters" }
         val row = lives.create(anchorId, request.title)
         viewers[row.id] = AtomicLong(1) // 主播自己

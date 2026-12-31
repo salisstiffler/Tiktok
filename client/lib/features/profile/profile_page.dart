@@ -144,6 +144,85 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     }
   }
 
+  /// 青少年模式(阶段 7f):开启需设置 4 位 PIN(二次确认);关闭需输入 PIN。
+  Future<void> _teenMode(User user) async {
+    final enabling = !user.teenMode;
+    final pinCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(enabling ? '开启青少年模式' : '关闭青少年模式'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (enabling)
+              const Text('开启后将限制:发送礼物、发送私信、开播。\n请设置 4 位数字密码(关闭时需要)。',
+                  style: TextStyle(fontSize: 13)),
+            if (!enabling)
+              const Text('请输入 4 位数字密码以关闭青少年模式。', style: TextStyle(fontSize: 13)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pinCtrl,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              decoration: const InputDecoration(labelText: '4 位数字密码', counterText: ''),
+            ),
+            if (enabling)
+              TextField(
+                controller: confirmCtrl,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                decoration: const InputDecoration(labelText: '再次输入密码', counterText: ''),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          FilledButton(
+            onPressed: () {
+              final pin = pinCtrl.text.trim();
+              if (pin.length != 4 || int.tryParse(pin) == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('密码须为 4 位数字')),
+                );
+                return;
+              }
+              if (enabling && pin != confirmCtrl.text.trim()) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('两次输入的密码不一致')),
+                );
+                return;
+              }
+              Navigator.pop(context, pin);
+            },
+            child: Text(enabling ? '开启' : '关闭'),
+          ),
+        ],
+      ),
+    );
+    if (result == null) return;
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final enabled = await ref
+          .read(userRepositoryProvider)
+          .setTeenMode(enabling ? 'enable' : 'disable', result);
+      if (!mounted) return;
+      final fresh = await ref.read(userRepositoryProvider).getUser(user.id);
+      if (!mounted) return;
+      setState(() => _user = fresh);
+      messenger.showSnackBar(
+        SnackBar(content: Text(enabled ? '青少年模式已开启' : '青少年模式已关闭')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(apiErrorText(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -262,6 +341,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               onPressed: () => _exportData(user),
               icon: const Icon(Icons.download, size: 18),
               label: const Text('导出我的数据'),
+              style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            ),
+          ),
+          // 青少年模式入口(阶段 7f)
+          SizedBox(
+            width: double.infinity,
+            child: TextButton.icon(
+              onPressed: () => _teenMode(user),
+              icon: Icon(user.teenMode ? Icons.shield : Icons.shield_outlined, size: 18),
+              label: Text(user.teenMode ? '青少年模式(已开启)' : '青少年模式'),
               style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
             ),
           ),

@@ -15,6 +15,9 @@ object Users : Table("users") {
     val bio = text("bio")
     val status = varchar("status", 16)
     val banReason = text("ban_reason").nullable()
+    /** 阶段 7f:青少年模式开关与 PIN(SHA-256 hex)。 */
+    val teenMode = bool("teen_mode").default(false)
+    val teenModePin = varchar("teen_mode_pin", 64).nullable()
     val followerCount = long("follower_count")
     val followingCount = long("following_count")
     val coinBalance = long("coin_balance")

@@ -120,7 +120,12 @@
   - 服务端:`GET /api/v1/users/me/export` 同步导出 GDPR 式个人信息 JSON——profile、counts、videos、comments、likes、favorites、following/followers(仅用户名)、blocks、conversations+messages、notifications、reports、lives、devices(不含 push token);每类限量 1000(私信 2000)
   - 客户端:我的页「导出我的数据」入口——Web 触发浏览器下载 JSON,移动端保存到应用文档目录并提示路径
   - E2E:`server/e2e-export.ps1` 5 步全过(未认证 401→A 导出 profile/counts/following 含 B/devices/全章节齐全→B 导出独立且 followers≥1)
-- 差异说明:机审 API 与人审后台未接;FCM 推送已接(HTTP v1,E2E 通过),APNs 未接(应用内通知中心已完备);青少年模式未实装;数据导出为同步 JSON(生产可改异步任务 + 对象存储下载链接)。
+- [x] **青少年模式(阶段 7f,2026-12-31)**:
+  - 数据:V9__teen_mode.sql 迁移(users 加 `teen_mode` BOOLEAN DEFAULT FALSE + `teen_mode_pin` VARCHAR(64) 存 PIN 的 SHA-256 哈希)
+  - 服务端:`POST /api/v1/users/me/teen-mode {action: enable|disable, pin}`——开启需 4 位数字 PIN(只存哈希,明文不落库);关闭校验 PIN(错误 400);限制点三处:开播 `POST /live` 403、发送礼物 `POST /live/{id}/gifts` 400、发送私信 403;UserDto 增加 `teenMode` 字段
+  - 客户端:我的页「青少年模式」入口——开启对话框(设 PIN + 二次确认,校验 4 位数字),关闭对话框(输 PIN);成功后刷新资料并提示
+  - E2E:`server/e2e-teen.ps1` 9 步全过(错 PIN 开启 400→开启后 /users/me.teenMode=true→开播 403→送礼 400→发私信 403→错 PIN 关闭 400→正确 PIN 关闭→开播/送礼/私信全部恢复);浏览器实测 UI 开启/关闭闭环
+- 差异说明:机审 API 与人审后台未接;FCM 推送已接(HTTP v1,E2E 通过),APNs 未接(应用内通知中心已完备);青少年模式已实装核心限制(礼物/私信/开播 + PIN 开关),内容分级、每日时长上限、宵禁时段未实装;数据导出为同步 JSON(生产可改异步任务 + 对象存储下载链接)。
 
 **验收**: 违规内容可举报;通知产生→入库→客户端展示→已读闭环(已验证:like/comment/follow 三类通知 + 全部已读)。
 

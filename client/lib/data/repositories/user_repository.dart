@@ -60,6 +60,17 @@ class UserRepository {
     return const JsonEncoder.withIndent('  ').convert(response.data['data']);
   }
 
+  /// 青少年模式开关(阶段 7f):action=enable|disable,pin 为 4 位数字;返回切换后状态。
+  Future<bool> setTeenMode(String action, String pin) async {
+    final response = await _client.dio.post(
+      '/users/me/teen-mode',
+      data: {'action': action, 'pin': pin},
+    );
+    return response.data['data']['teenMode'] == true ||
+        response.data['data']['teenMode'] == 'true' ||
+        response.data['data']['teenMode'] == 'True';
+  }
+
   /// 拉黑对方(幂等;拉黑后对方内容对我隐藏、私信被服务端拒绝)。
   Future<void> block(String userId) async {
     await _client.dio.post('/users/$userId/block');

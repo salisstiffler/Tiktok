@@ -57,6 +57,8 @@ class MessageService(
     /** 发消息:落库 + 标记发送方已读 + 实时推送对端(在线可达)。 */
     suspend fun sendMessage(conversationId: Long, senderId: Long, contentType: String, content: String): MessageDto {
         requireMembership(conversationId, senderId)
+        // 阶段 7f:青少年模式禁止发送私信
+        if (users.isTeenMode(senderId)) throw ForbiddenException("teen mode: messaging is disabled")
         if (contentType !in setOf("text", "image")) throw BadRequestException("invalid content type")
         if (content.isBlank() || content.length > 4096) throw BadRequestException("invalid content")
         // 阶段 7b:发送前拦截拉黑关系(先拉黑后仍可收旧会话历史,但不能再发)

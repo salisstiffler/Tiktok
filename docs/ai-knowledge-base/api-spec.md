@@ -29,6 +29,7 @@
 - `GET /users/me/blocks?cursor&limit` → 我拉黑的用户列表
 - `GET /users/me/blocked-me?cursor&limit` → 拉了我的用户列表(阶段 7c,分页,按拉黑时间倒序)
 - `GET /users/me/export` → 数据导出(阶段 7e):个人信息 JSON,含 profile/counts/videos/comments/likes/favorites/following/followers(仅用户名)/blocks/conversations/messages/notifications/reports/lives/devices(不含 push token);每类限量 1000 条(私信 2000)
+- `POST /users/me/teen-mode` `{action: enable|disable, pin}` → `{teenMode: bool}`(阶段 7f 青少年模式):enable 设 4 位数字 PIN(服务端只存 SHA-256 哈希);disable 校验 PIN(错误 400,未开启 400);开启后限制:开播 `POST /live` 403、送礼 `POST /live/{id}/gifts` 400、发私信 403;UserDto 含 `teenMode` 字段
 - 拉黑副作用:for-you/following feed、搜索、话题页、他人 videos(空页)、视频详情(404)、私信(开会话/发消息 403 "cannot chat with a blocked user")
 
 ## 视频 /api/v1/videos

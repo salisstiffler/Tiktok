@@ -66,6 +66,15 @@ data class UserDto(
     val blockedMe: Boolean = false,
     /** 阶段 7d:账号状态(active | banned | deleted)。 */
     val status: String = "active",
+    /** 阶段 7f:青少年模式是否开启。 */
+    val teenMode: Boolean = false,
+)
+
+/** 阶段 7f:青少年模式请求体。action: enable | disable;pin 为 4 位数字。 */
+@Serializable
+data class TeenModeRequest(
+    val action: String,
+    val pin: String = "",
 )
 
 /** 阶段 7d:封禁请求体(管理端)。reason 可为空。 */
