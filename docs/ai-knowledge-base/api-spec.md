@@ -109,6 +109,12 @@
   - 错误:余额不足 / 礼物不存在或下架 / 非 living / 送自己 → 400(insufficient coin balance 等)
 - 注:`POST /live/{id}/events` 的 `type:"gift"` 为旧版点赞式计数事件(不落钱包),真实打赏走本接口
 
+## 电商/广告 /api/v1(阶段 9,框架预留 · 公开只读)
+- `GET /products?category=&limit=` → `[{id, title, description, priceCents, currency, imageUrl, landingUrl, category}]`(商品目录,仅 enabled,createdAt 倒序;category 可选过滤;价格以分为单位)
+- `GET /products/{id}` → 商品详情(不存在或已下架 → 404,code=1004)
+- `GET /ads?placement=feed|profile|live&limit=` → `[{id, advertiserName, title, imageUrl, landingUrl, placement}]`(广告位按 weight 降序投放;未知 placement → 空列表)
+- 注:本阶段为只读框架(V11__commerce.sql);卖家入驻/购物车/订单/结算、广告竞价/频控/feed 注入等为后续演进,见 `docs/05-commerce-ads.md`
+
 ## 通知 /api/v1/notifications(阶段 7)
 - `GET /notifications?cursor&limit&type=` → `{items: [{id, type, actor, targetType, targetId, videoId?, content, read, createdAt}], nextCursor}`
 - `GET /notifications/unread-count` → `{count}`

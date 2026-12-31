@@ -361,3 +361,29 @@ data class NotificationDto(
     val read: Boolean = false,
     val createdAt: Long,
 )
+
+// ---------- 电商/广告(阶段 9) ----------
+
+/** 商品目录项(电商框架预留;本阶段只读)。 */
+@Serializable
+data class ProductDto(
+    val id: String,
+    val title: String,
+    val description: String,
+    val priceCents: Long,
+    val currency: String,
+    val imageUrl: String,
+    val landingUrl: String,
+    val category: String,
+)
+
+/** 广告项(广告框架预留;placement: feed|profile|live)。 */
+@Serializable
+data class AdDto(
+    val id: String,
+    val advertiserName: String,
+    val title: String,
+    val imageUrl: String,
+    val landingUrl: String,
+    val placement: String,
+)

@@ -87,4 +87,8 @@ class AppServices(config: AppConfig) {
 
     // 阶段 9:运维指标采集(管理端 /admin/metrics;依赖 srsClient 做流媒体健康探测)
     val metricsService = MetricsService(srsClient)
+
+    // 阶段 9:电商/广告框架(预留;只读商品目录 + 广告位投放)
+    val commerceRepository = com.ripple.server.repositories.CommerceRepository()
+    val commerceService = CommerceService(commerceRepository)
 }

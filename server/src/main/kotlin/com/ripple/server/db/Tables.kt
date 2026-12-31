@@ -267,3 +267,32 @@ object Notifications : Table("notifications") {
     val createdAt = long("created_at")
     override val primaryKey = PrimaryKey(id)
 }
+
+/** 商品目录(V11__commerce.sql,阶段 9 电商框架预留)。本阶段只读;卖家入驻/下单/结算为后续演进。 */
+object Products : Table("products") {
+    val id = long("id").autoIncrement()
+    val title = varchar("title", 128)
+    val description = varchar("description", 512)
+    val priceCents = long("price_cents")
+    val currency = varchar("currency", 8)
+    val imageUrl = varchar("image_url", 512)
+    val landingUrl = varchar("landing_url", 512)
+    val category = varchar("category", 64)
+    val enabled = bool("enabled").default(true)
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** 广告投放(V11__commerce.sql,阶段 9 广告框架预留)。placement: feed|profile|live;weight 轮询权重。 */
+object Ads : Table("ads") {
+    val id = long("id").autoIncrement()
+    val advertiserName = varchar("advertiser_name", 128)
+    val title = varchar("title", 128)
+    val imageUrl = varchar("image_url", 512)
+    val landingUrl = varchar("landing_url", 512)
+    val placement = varchar("placement", 32)
+    val weight = integer("weight")
+    val enabled = bool("enabled").default(true)
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(id)
+}

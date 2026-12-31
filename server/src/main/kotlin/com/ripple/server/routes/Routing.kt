@@ -55,6 +55,7 @@ fun Application.configureRouting(services: AppServices) {
             // ---- 公开 ----
             authPublicRoutes(services)
             adminRoutes(services, services.appConfig) // 阶段 7d:管理端(X-Admin-Key 鉴权,不走 JWT)
+            commerceRoutes(services)                  // 阶段 9:电商/广告(公开只读框架)
             get("/feed/trending") {
                 val limit = call.limitParam()
                 val cursor = call.cursorParam()
