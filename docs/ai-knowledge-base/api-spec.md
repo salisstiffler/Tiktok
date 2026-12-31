@@ -129,6 +129,7 @@
 - `POST /admin/users/{id}/unban` → `{userId, status: "active"}`;清空封禁原因
 - 用户不存在 1004/404;对已删除用户封禁 1005/409
 - UserDto 新增 `status` 字段(active | banned | deleted),所有返回用户的接口均携带
+- `GET /admin/metrics`(阶段 9)→ 运维指标快照,供监控面板/告警轮询。返回:`timestamp`、`uptimeSeconds`,以及分组计数 `users`(total/active/banned/newLast7Days/teenModeEnabled)、`videos`(total/published/newLast24h/assetsReady)、`uploads`(total/pending/uploaded/failed)、`interactions`(likes/comments/favorites/feedEvents)、`social`(follows/conversations/messages)、`live`(totalLives/livingNow/liveMessages/srsReachable)、`monetization`(giftsSent/coinVolume)、`moderation`(reports/reportsPending)、`dependencies`(database/srs 健康布尔)。计数为 PostgreSQL 实时聚合;DB 异常时对应组降级为 0 且 `dependencies.database=false`;SRS 探测 2s 超时降级 `srsReachable=false`,不影响其余指标。
 
 ## 错误码约定(节选)
 | code | 含义 |

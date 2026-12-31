@@ -46,4 +46,14 @@ class SrsClient(private val config: AppConfig) {
 
     /** 单个流是否在推流。 */
     fun isLive(streamKey: String): Boolean = liveStreamKeys().contains(streamKey)
+
+    /** 阶段 9 监控:SRS HTTP API 是否可达(供 /admin/metrics 依赖健康检查)。任何 HTTP 响应即视为可达。 */
+    fun ping(): Boolean = runCatching {
+        val request = HttpRequest.newBuilder(URI("${config.srsApiBase}/api/v1/streams/"))
+            .timeout(Duration.ofSeconds(2))
+            .GET()
+            .build()
+        val response = http.send(request, HttpResponse.BodyHandlers.discarding())
+        response.statusCode() < 500
+    }.getOrDefault(false)
 }

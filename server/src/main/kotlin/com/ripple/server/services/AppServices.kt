@@ -84,4 +84,7 @@ class AppServices(config: AppConfig) {
     // 阶段 6c:礼物与钱包(目录/充值/发送;礼物弹幕复用弹幕网关广播)
     val giftRepository = com.ripple.server.repositories.GiftRepository()
     val giftService = GiftService(giftRepository, liveRepository, userRepository, liveChatGateway)
+
+    // 阶段 9:运维指标采集(管理端 /admin/metrics;依赖 srsClient 做流媒体健康探测)
+    val metricsService = MetricsService(srsClient)
 }

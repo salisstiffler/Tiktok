@@ -77,6 +77,15 @@ pwsh scripts/smoke-test.ps1 -Base http://localhost:18080   # 24 项:认证/Feed/
 - 注意:本机 8080 已被其他服务占用时,用 `$env:PORT='18080'` 启动服务端;客户端相应地
   `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:18080`(Android 模拟器)或 `http://localhost:18080`(桌面/Web)。
 
+## 监控与指标(阶段 9)
+- 健康检查:`GET /health` → `{code:0}`(存活/就绪探针,无鉴权)。
+- 运维指标:`GET /api/v1/admin/metrics`,需请求头 `X-Admin-Key: <ADMIN_API_KEY>`。返回用户/视频/上传/互动/社交/直播/变现/审核分组计数 + `dependencies`(database/srs 健康布尔),供监控面板与告警轮询。
+```powershell
+Invoke-RestMethod -Uri 'http://localhost:18080/api/v1/admin/metrics' -Headers @{'X-Admin-Key'='ripple-admin-dev-key'}
+```
+- 告警建议:`dependencies.database=false` 或 `dependencies.srs=false` 持续、`uploads.failed` 增长、`moderation.reportsPending` 积压即应告警;DB 异常时指标组降级为 0 但不抛错,SRS 探测 2s 超时不影响其余指标。
+- 生产必须覆盖 `ADMIN_API_KEY`(默认值为开发密钥),并在网络层限制 `/admin/*` 访问。
+
 ## 常见故障
 | 症状 | 排查 |
 |---|---|

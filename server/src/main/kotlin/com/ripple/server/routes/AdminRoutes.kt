@@ -10,6 +10,7 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 
@@ -31,6 +32,12 @@ fun Route.adminRoutes(services: AppServices, config: AppConfig) {
             requireAdminKey(call, config)
             val id = call.longPathParam("id")
             call.respond(ApiResponse.success(services.adminService.unban(id)))
+        }
+
+        // 阶段 9:运维指标快照(用户/视频/上传/互动/社交/直播/变现/审核计数 + DB/SRS 依赖健康)
+        get("/metrics") {
+            requireAdminKey(call, config)
+            call.respond(ApiResponse.success(services.metricsService.snapshot()))
         }
     }
 }
