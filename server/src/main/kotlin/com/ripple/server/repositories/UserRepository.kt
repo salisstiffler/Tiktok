@@ -209,6 +209,13 @@ class UserRepository {
         byMe + byThem
     }
 
+    /** blockerId 是否拉黑了 blockedId(单方向,阶段 7c)。 */
+    fun isBlockedBy(blockerId: Long, blockedId: Long): Boolean = transaction {
+        UserBlocks.selectAll().where {
+            Op.build { (UserBlocks.blockerId eq blockerId) and (UserBlocks.blockedId eq blockedId) }
+        }.limit(1).firstOrNull() != null
+    }
+
     /** 我拉黑的用户列表(按拉黑时间倒序)。 */
     fun listBlocked(bid: Long, limit: Int): List<UserRow> = transaction {
         UserBlocks.selectAll()
@@ -216,6 +223,16 @@ class UserRepository {
             .orderBy(UserBlocks.createdAt to org.jetbrains.exposed.sql.SortOrder.DESC)
             .limit(limit)
             .map { it[UserBlocks.blockedId] }
+            .mapNotNull { id -> Users.selectAll().where { Users.id eq id }.limit(1).firstOrNull()?.toUserRow() }
+    }
+
+    /** 拉了我的用户列表(阶段 7c;按拉黑时间倒序)。 */
+    fun listBlockedMe(bid: Long, limit: Int): List<UserRow> = transaction {
+        UserBlocks.selectAll()
+            .where { UserBlocks.blockedId eq bid }
+            .orderBy(UserBlocks.createdAt to org.jetbrains.exposed.sql.SortOrder.DESC)
+            .limit(limit)
+            .map { it[UserBlocks.blockerId] }
             .mapNotNull { id -> Users.selectAll().where { Users.id eq id }.limit(1).firstOrNull()?.toUserRow() }
     }
 }

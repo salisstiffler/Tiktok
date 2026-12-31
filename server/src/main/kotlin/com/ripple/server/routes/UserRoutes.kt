@@ -63,6 +63,11 @@ fun Route.userRoutes(services: AppServices) {
         call.respond(ApiResponse.success(services.userService.listBlocked(call.currentUserId(), call.limitParam())))
     }
 
+    // 阶段 7c:拉了我的用户列表
+    get("/users/me/blocked-me") {
+        call.respond(ApiResponse.success(services.userService.listBlockedMe(call.currentUserId(), call.limitParam())))
+    }
+
     post("/users/{id}/block") {
         services.userService.block(call.currentUserId(), call.userPathId())
         call.respond(ApiResponse.success(mapOf("isBlocked" to true)))

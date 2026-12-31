@@ -21,12 +21,13 @@
 ## 用户 /api/v1/users
 - `GET /users/me` → 当前用户资料
 - `PATCH /users/me` `{nickname?, bio?, avatarUrl?}`(客户端"编辑资料")
-- `GET /users/{id}` → 公开资料 + `isFollowed` + `isBlocked`(任一方向拉黑)
+- `GET /users/{id}` → 公开资料 + `isFollowed` + `isBlocked`(任一方向拉黑)+ `blockedByMe`/`blockedMe`(阶段 7c 方向细分,按查看者视角)
 - `GET /users/{id}/videos?cursor&limit` → 其已发布视频(被拉黑时返回空页)
 - `POST /users/{id}/follow` / `DELETE /users/{id}/follow`(幂等)
 - `GET /users/{id}/followers` / `following`
 - `POST /users/{id}/block` / `DELETE /users/{id}/block`(拉黑/解除,幂等,阶段 7b)
 - `GET /users/me/blocks?cursor&limit` → 我拉黑的用户列表
+- `GET /users/me/blocked-me?cursor&limit` → 拉了我的用户列表(阶段 7c,分页,按拉黑时间倒序)
 - 拉黑副作用:for-you/following feed、搜索、话题页、他人 videos(空页)、视频详情(404)、私信(开会话/发消息 403 "cannot chat with a blocked user")
 
 ## 视频 /api/v1/videos

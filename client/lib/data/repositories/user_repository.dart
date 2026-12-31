@@ -74,6 +74,18 @@ class UserRepository {
     );
   }
 
+  /// 拉了我的人列表(阶段 7c,分页)。
+  Future<PageResult<User>> listBlockedMe({String? cursor, int limit = 20}) async {
+    final response = await _client.dio.get(
+      '/users/me/blocked-me',
+      queryParameters: {'limit': limit, if (cursor != null) 'cursor': cursor},
+    );
+    return PageResult.fromJson<User>(
+      response.data['data'] as Map<String, dynamic>,
+      User.fromJson,
+    );
+  }
+
   /// 更新自己的资料(昵称/简介/头像链接)。
   Future<User> updateMe({String? nickname, String? bio, String? avatarUrl}) async {
     final response = await _client.dio.patch(

@@ -11,7 +11,12 @@ import com.ripple.server.repositories.VideoRow
 
 // 行记录 → DTO 映射(骨架期简单直接;规模化后改批量加载避免 N+1)
 
-internal fun UserRow.toDto(isFollowed: Boolean = false, isBlocked: Boolean = false): UserDto = UserDto(
+internal fun UserRow.toDto(
+    isFollowed: Boolean = false,
+    isBlocked: Boolean = false,
+    blockedByMe: Boolean = false,
+    blockedMe: Boolean = false,
+): UserDto = UserDto(
     id = id.toString(),
     username = username,
     nickname = nickname,
@@ -21,6 +26,8 @@ internal fun UserRow.toDto(isFollowed: Boolean = false, isBlocked: Boolean = fal
     followingCount = followingCount,
     isFollowed = isFollowed,
     isBlocked = isBlocked,
+    blockedByMe = blockedByMe,
+    blockedMe = blockedMe,
 )
 
 internal fun VideoRow.toDto(

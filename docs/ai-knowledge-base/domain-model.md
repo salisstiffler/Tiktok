@@ -50,7 +50,7 @@ published → 作者软删(删除视频接口)
 ### Follow
 `id, follower_id, followee_id, created_at` — 唯一索引 (follower_id, followee_id);关注/取关幂等。
 
-**user_blocks(拉黑,阶段 7b)**:`id, blocker_id, blocked_id, created_at` — UNIQUE(blocker_id, blocked_id) + 两方向索引;拉黑幂等(insert ignore),解除为物理删除。UserDto.isBlocked 表示"任一方向存在拉黑";拉黑关系阻断:feed/搜索/话题/他人作品/视频详情(404)/私信(403)。
+**user_blocks(拉黑,阶段 7b;7c 方向展示)**:`id, blocker_id, blocked_id, created_at` — UNIQUE(blocker_id, blocked_id) + 两方向索引;拉黑幂等(insert ignore),解除为物理删除。UserDto.isBlocked 表示"任一方向存在拉黑";阶段 7c 增加 `blockedByMe`/`blockedMe` 方向字段(主页接口按查看者视角计算),客户端据此区分横幅文案与「我拉黑的/拉黑我的」双列表;拉黑关系阻断:feed/搜索/话题/他人作品/视频详情(404)/私信(403)。
 
 ### Comment
 `id, video_id, user_id, parent_id? (二级回复), content, like_count, reply_count, status (visible|hidden|deleted), created_at`

@@ -31,6 +31,8 @@ class _UserProfilePageState extends ConsumerState<UserProfilePage> {
   bool _following = false;
   bool _followBusy = false;
   bool _blocked = false;
+  bool _blockedByMe = false;
+  bool _blockedMe = false;
   bool _blockBusy = false;
   String? _myId;
 
@@ -52,6 +54,8 @@ class _UserProfilePageState extends ConsumerState<UserProfilePage> {
         _user = user;
         _following = user.isFollowed;
         _blocked = user.isBlocked;
+        _blockedByMe = user.blockedByMe;
+        _blockedMe = user.blockedMe;
         _loading = false;
       });
       // 本人 id 用于隐藏关注/私信按钮
@@ -264,7 +268,7 @@ class _UserProfilePageState extends ConsumerState<UserProfilePage> {
           const SizedBox(height: 20),
           if (!_isSelf(user.id)) ...[
             if (_blocked) ...[
-              // 拉黑横幅(阶段 7b):隐藏关注/私信,提供解除入口
+              // 拉黑横幅(阶段 7b;阶段 7c 按方向区分文案):隐藏关注/私信
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
@@ -276,26 +280,30 @@ class _UserProfilePageState extends ConsumerState<UserProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Row(
+                    Row(
                       children: [
-                        Icon(Icons.block, size: 18, color: AppColors.secondary),
-                        SizedBox(width: 8),
+                        const Icon(Icons.block, size: 18, color: AppColors.secondary),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '你已拉黑该用户,对方内容与私信不可用',
-                            style: TextStyle(color: AppColors.textSecondary),
+                            _blockedByMe
+                                ? '你已拉黑该用户,对方内容与私信不可用'
+                                : (_blockedMe ? '对方已拉黑你,无法关注或私信该用户' : '内容不可见'),
+                            style: const TextStyle(color: AppColors.textSecondary),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: OutlinedButton(
-                        onPressed: _blockBusy ? null : _toggleUserBlock,
-                        child: const Text('解除拉黑'),
+                    if (_blockedByMe) ...[
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton(
+                          onPressed: _blockBusy ? null : _toggleUserBlock,
+                          child: const Text('解除拉黑'),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

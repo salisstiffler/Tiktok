@@ -25,7 +25,10 @@ class UserService(
         val isFollowed = viewerId != null && viewerId != id && users.isFollowing(viewerId, id)
         // 阶段 7b:任一方向拉黑 → 主页标记不可见(客户端隐藏视频/关注/私信入口)
         val isBlocked = viewerId != null && viewerId != id && users.isBlockedBetween(viewerId, id)
-        return user.toDto(isFollowed, isBlocked)
+        // 阶段 7c:方向细分(客户端据此展示不同横幅文案)
+        val blockedByMe = viewerId != null && viewerId != id && users.isBlockedBy(viewerId, id)
+        val blockedMe = viewerId != null && viewerId != id && users.isBlockedBy(id, viewerId)
+        return user.toDto(isFollowed, isBlocked, blockedByMe, blockedMe)
     }
 
     fun updateProfile(userId: Long, request: UpdateProfileRequest) {
@@ -100,6 +103,12 @@ class UserService(
     /** 我拉黑的用户列表。 */
     fun listBlocked(viewerId: Long, limit: Int): PageDto<UserDto> {
         val rows = users.listBlocked(viewerId, limit)
+        return PageDto(rows.map { it.toDto() }, null)
+    }
+
+    /** 拉了我的用户列表(阶段 7c)。 */
+    fun listBlockedMe(viewerId: Long, limit: Int): PageDto<UserDto> {
+        val rows = users.listBlockedMe(viewerId, limit)
         return PageDto(rows.map { it.toDto() }, null)
     }
 }

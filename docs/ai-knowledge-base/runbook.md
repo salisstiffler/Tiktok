@@ -55,6 +55,7 @@ docker compose up -d srs      # 或手工: docker run -d --name ripple-srs -p 19
 - 礼物端到端脚本:`pwsh server\e2e-gifts.ps1`(注册双用户→开播→礼物目录≥6→观众余额 0→充值 1000→送玫瑰×3→WS 广播礼物弹幕 + 余额 970 + DB 流水→余额不足/送自己/礼物下架/非 living 等错误分支→下播后拒绝;全过输出 `E2E GIFTS PASS`)。DB 流水核对:`docker exec ripple-postgres psql -U ripple -d ripple -c "select * from live_gifts order by id desc limit 5;"`。
   注意:用 PowerShell 7(pwsh)运行;Windows PowerShell 5.1 下 Invoke-WebRequest 对 m3u8 返回字节数组,脚本已兼容,但建议统一 pwsh。
 - 私信图片端到端脚本:`pwsh server\e2e-image-msg.ps1`(注册双用户→建会话→生成测试 PNG→上传 `POST /media/upload-image`→媒体代理回源字节一致→REST 发 image 消息→B 拉历史校验 contentType=image→会话列表摘要 `[图片]`→WS 实时推送→错误分支:错误 Content-Type 400/未带 token 401/声明与实际字节不符拒绝;全过输出 `E2E IMAGE-MSG PASS`)。图片存 S3 `images/` 前缀,经 `GET /media/{...}` 代理展示(白名单含 `images/`)。
+- 拉黑端到端脚本(阶段 7b/7c):`pwsh server\e2e-blocks.ps1`(注册 A/B/C→B 发视频→对照 A feed 可见→A 建 A-B 会话→A 拉黑 B(幂等)→主页双向 isBlocked + 方向字段 blockedByMe/blockedMe→双向列表 me/blocks 与 me/blocked-me→feed/搜索/他人作品/详情全过滤、C 不受影响→私信双向 403→解除后全部恢复且方向字段/列表清空;全过输出 `E2E BLOCKS PASS`)。需 ffmpeg 生成测试视频(脚本自动检测并生成 `test-clip.mp4`)。
 - FCM 推送端到端脚本(阶段 8b):`pwsh server\e2e-fcm.ps1`(注册 A/B→B 注册 android+web 设备→A 关注 B 触发通知→断言 mock 收到 JWT 令牌交换与 `messages:send`(仅 android 令牌,web 不发)→B 通知落库;全过输出 `E2E FCM PASS`)。
   前置:先起 `pwsh server\mock-fcm.ps1`(HttpListener 127.0.0.1:19099,请求记 `.tmp\fcm-mock.log`),
   生成临时服务账号 JSON(RSA 2048 + `ExportPkcs8PrivateKeyPem` 写 `.tmp\fcm-sa.json`),

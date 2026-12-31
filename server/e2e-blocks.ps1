@@ -1,8 +1,9 @@
-﻿# 用户拉黑 E2E(阶段 7b):
+﻿# 用户拉黑 E2E(阶段 7b;7c 方向展示):
 # 1) 注册 A/B/C 三用户 2) B 上传视频至 published
-# 3) A 拉黑 B(幂等) 4) 主页互相标记 isBlocked 5) 拉黑列表
-# 6) feed/搜索/视频详情/他人主页 videos 全部过滤 B 7) 未拉黑的 C 不受影响
-# 8) 私信:开新会话 403、发消息 403(双向) 9) 解除拉黑后全部恢复
+# 3) A 拉黑 B(幂等) 4) 主页互相标记 isBlocked + 方向字段 blockedByMe/blockedMe
+# 5) 拉黑列表双向:me/blocks 与 me/blocked-me 6) feed/搜索/视频详情/他人主页 videos 全部过滤 B
+# 7) 未拉黑的 C 不受影响 8) 私信:开新会话 403、发消息 403(双向)
+# 9) 解除拉黑后全部恢复(含方向字段与 blocked-me 列表清空)
 $ErrorActionPreference = "Stop"
 $base = "http://127.0.0.1:18080/api/v1"
 $video = "E:\ppx\server\test-clip.mp4"
@@ -84,19 +85,31 @@ $r2 = Invoke-RestMethod -Uri "$base/users/$bId/block" -Method Post -Headers @{ A
 if (-not $r2.data.isBlocked) { Write-Host "FAIL: block not idempotent"; exit 1 }
 Write-Host "[5] A blocked B (idempotent)"
 
-# ---- 5. 主页互相标记 ----
+# ---- 5. 主页互相标记(阶段 7c:含方向字段)----
 $pab = Invoke-RestMethod -Uri "$base/users/$bId" -Headers @{ Authorization = "Bearer $aToken" }
 $pba = Invoke-RestMethod -Uri "$base/users/$aId" -Headers @{ Authorization = "Bearer $bToken" }
 $pbc = Invoke-RestMethod -Uri "$base/users/$bId" -Headers @{ Authorization = "Bearer $cToken" }
 if (-not $pab.data.isBlocked) { Write-Host "FAIL: A view of B not blocked"; exit 1 }
 if (-not $pba.data.isBlocked) { Write-Host "FAIL: B view of A not blocked (bidirectional mark)"; exit 1 }
 if ($pbc.data.isBlocked) { Write-Host "FAIL: C unaffected but marked"; exit 1 }
-Write-Host "[6] profile flags: A-B blocked both ways, C unaffected"
+# 阶段 7c:方向字段 A 视角
+if (-not $pab.data.blockedByMe) { Write-Host "FAIL: A view of B: blockedByMe should be true"; exit 1 }
+if ($pab.data.blockedMe) { Write-Host "FAIL: A view of B: blockedMe should be false"; exit 1 }
+# 阶段 7c:方向字段 B 视角
+if ($pba.data.blockedByMe) { Write-Host "FAIL: B view of A: blockedByMe should be false"; exit 1 }
+if (-not $pba.data.blockedMe) { Write-Host "FAIL: B view of A: blockedMe should be true"; exit 1 }
+Write-Host "[6] profile flags: A-B blocked both ways with direction fields, C unaffected"
 
-# ---- 6. 拉黑列表 ----
+# ---- 6. 拉黑列表(阶段 7c:双向)----
 $blocks = Invoke-RestMethod -Uri "$base/users/me/blocks?limit=30" -Headers @{ Authorization = "Bearer $aToken" }
 if (-not ($blocks.data.items | Where-Object { $_.id -eq "$bId" })) { Write-Host "FAIL: B not in block list"; exit 1 }
-Write-Host "[7] block list contains B"
+$blocksB = Invoke-RestMethod -Uri "$base/users/me/blocks?limit=30" -Headers @{ Authorization = "Bearer $bToken" }
+if ($blocksB.data.items.Count -ne 0) { Write-Host "FAIL: B block list should be empty"; exit 1 }
+$blockedMeB = Invoke-RestMethod -Uri "$base/users/me/blocked-me?limit=30" -Headers @{ Authorization = "Bearer $bToken" }
+if (-not ($blockedMeB.data.items | Where-Object { $_.id -eq "$aId" })) { Write-Host "FAIL: A not in B blocked-me list"; exit 1 }
+$blockedMeA = Invoke-RestMethod -Uri "$base/users/me/blocked-me?limit=30" -Headers @{ Authorization = "Bearer $aToken" }
+if ($blockedMeA.data.items.Count -ne 0) { Write-Host "FAIL: A blocked-me list should be empty"; exit 1 }
+Write-Host "[7] lists: A blocks=[B], B blocked-me=[A], reverse empty"
 
 # ---- 7. 内容过滤 ----
 $feed = Invoke-RestMethod -Uri "$base/feed/for-you?limit=30" -Headers @{ Authorization = "Bearer $aToken" }
@@ -123,7 +136,7 @@ $code3 = Expect-HttpError "Post" "$base/conversations/$convId/messages" $bToken 
 if ($code3 -ne 403) { Write-Host "FAIL: B send into old conversation should 403 (blocked party), got $code3"; exit 1 }
 Write-Host "[9] DM blocked both directions (open=403, send=403)"
 
-# ---- 9. 解除拉黑后恢复 ----
+# ---- 9. 解除拉黑后恢复(阶段 7c:方向字段与列表同步清空)----
 $r = Invoke-RestMethod -Uri "$base/users/$bId/block" -Method Delete -Headers @{ Authorization = "Bearer $aToken" }
 if ($r.data.isBlocked) { Write-Host "FAIL: unblock response"; exit 1 }
 $feed2 = Invoke-RestMethod -Uri "$base/feed/for-you?limit=30" -Headers @{ Authorization = "Bearer $aToken" }
@@ -134,6 +147,11 @@ if ($conv2.data.id -ne "$convId") { Write-Host "FAIL: conversation not reused af
 $msg = Invoke-RestMethod -Uri "$base/conversations/$convId/messages" -Method Post -Headers @{ Authorization = "Bearer $aToken" } `
     -ContentType "application/json" -Body (@{ contentType = "text"; content = "restored" } | ConvertTo-Json)
 if (-not $msg.data.id) { Write-Host "FAIL: send after unblock failed"; exit 1 }
-Write-Host "[10] unblock: feed restored, conversation reused, send ok"
+# 阶段 7c:解除后方向字段与 blocked-me 列表清空
+$pab2 = Invoke-RestMethod -Uri "$base/users/$bId" -Headers @{ Authorization = "Bearer $aToken" }
+if ($pab2.data.isBlocked -or $pab2.data.blockedByMe -or $pab2.data.blockedMe) { Write-Host "FAIL: direction flags not cleared after unblock"; exit 1 }
+$blockedMeB2 = Invoke-RestMethod -Uri "$base/users/me/blocked-me?limit=30" -Headers @{ Authorization = "Bearer $bToken" }
+if ($blockedMeB2.data.items | Where-Object { $_.id -eq "$aId" }) { Write-Host "FAIL: A still in B blocked-me after unblock"; exit 1 }
+Write-Host "[10] unblock: feed restored, conversation reused, send ok, direction flags/lists cleared"
 
 Write-Host "E2E BLOCKS PASS"

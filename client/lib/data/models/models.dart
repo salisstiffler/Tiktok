@@ -11,6 +11,8 @@ class User {
     this.followingCount = 0,
     this.isFollowed = false,
     this.isBlocked = false,
+    this.blockedByMe = false,
+    this.blockedMe = false,
   });
 
   final String id;
@@ -25,6 +27,12 @@ class User {
   /// 与查看者存在拉黑关系(任一方向);为 true 时隐藏对方内容并禁止私信。
   final bool isBlocked;
 
+  /// 阶段 7c:方向细分——我拉黑了对方。
+  final bool blockedByMe;
+
+  /// 阶段 7c:方向细分——对方拉黑了我。
+  final bool blockedMe;
+
   factory User.fromJson(Map<String, dynamic> json) => User(
         id: json['id'] as String,
         username: json['username'] as String? ?? '',
@@ -35,6 +43,8 @@ class User {
         followingCount: (json['followingCount'] as num?)?.toInt() ?? 0,
         isFollowed: json['isFollowed'] as bool? ?? false,
         isBlocked: json['isBlocked'] as bool? ?? false,
+        blockedByMe: json['blockedByMe'] as bool? ?? false,
+        blockedMe: json['blockedMe'] as bool? ?? false,
       );
 }
 

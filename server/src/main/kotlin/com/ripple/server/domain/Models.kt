@@ -60,6 +60,10 @@ data class UserDto(
     val isFollowed: Boolean = false,
     /** 阶段 7b:查看者与该用户存在任一方向拉黑(内容互不可见)。 */
     val isBlocked: Boolean = false,
+    /** 阶段 7c:方向细分——我拉黑了对方。 */
+    val blockedByMe: Boolean = false,
+    /** 阶段 7c:方向细分——对方拉黑了我。 */
+    val blockedMe: Boolean = false,
 )
 
 @Serializable
