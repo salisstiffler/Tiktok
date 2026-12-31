@@ -23,4 +23,6 @@ Future<void> main() async {
       child: const RippleApp(),
     ),
   );
+  // APM:启动→首帧 UI 完成(与 cold_start「启动→首条视频可播」互补)。
+  WidgetsBinding.instance.addPostFrameCallback((_) => Apm.markAppLaunch());
 }

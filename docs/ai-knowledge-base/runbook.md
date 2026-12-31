@@ -29,9 +29,10 @@ flutter test                  # 单元测试
 ### Web 构建与本地预览
 ```bash
 cd client
-flutter build web --release --dart-define=API_BASE_URL=http://localhost:18080
+flutter build web --release    # Web 默认 API 基址 http://127.0.0.1:18080(kIsWeb 分支)
 dart tool_serve.dart build/web 5173    # 静态服务 http://localhost:5173
 ```
+- 指向其他后端时加 `--dart-define=API_BASE_URL=http://<host>:18080`。
 - 重新构建后浏览器**必须整页刷新**(仅改 hash 不会重新加载 JS;可用 `?r=<随机数>` 前缀强制重载)。
 - WebSocket 联调:任意 WS 客户端连 `ws://localhost:18080/api/v1/ws/chat?token=***` 发 `{"type":"ping"}` 应回 `{"type":"pong"}`(帧协议见 api-spec.md)。
 

@@ -262,6 +262,28 @@ class _VideoCardState extends State<_VideoCard> {
   bool _reported = false;
   Timer? _trackTimer;
 
+  /// APM 卡顿检测:isBuffering false→true 记起点,true→false 算时长上报。
+  bool _buffering = false;
+  DateTime? _stallStart;
+
+  void _onPlaybackStateChanged() {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized) return;
+    final buffering = c.value.isBuffering;
+    if (buffering && !_buffering) {
+      _buffering = true;
+      _stallStart = DateTime.now();
+    } else if (!buffering && _buffering) {
+      _buffering = false;
+      final start = _stallStart;
+      _stallStart = null;
+      if (start != null) {
+        final ms = DateTime.now().difference(start).inMilliseconds;
+        if (ms > 0) Apm.markStall(widget.item.id, ms); // APM 卡顿时长
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -287,6 +309,7 @@ class _VideoCardState extends State<_VideoCard> {
       controller.setLooping(true);
       await controller.play();
       setState(() => _controller = controller);
+      controller.addListener(_onPlaybackStateChanged); // APM 卡顿检测
       _watchStart = DateTime.now();
       stopwatch.stop();
       Apm.markFirstFrame(widget.item.id, stopwatch.elapsedMilliseconds); // APM 首帧时延

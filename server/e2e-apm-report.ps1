@@ -43,16 +43,18 @@ Check 'login ok' ($login.code -eq 0)
 $tok = $login.data.accessToken
 $auth = @{Authorization = "Bearer $tok"}
 
-# 4) valid batch: 3 first_frame + 1 cold_start + 1 invalid type -> accepted = 4
+# 4) valid batch: 3 first_frame + 1 cold_start + 1 stall + 1 app_launch + 1 invalid type -> accepted = 6
 $batch = @{ events = @(
     @{type='first_frame'; value=111; videoId='1'},
     @{type='first_frame'; value=222; videoId='2'},
     @{type='first_frame'; value=333; videoId='3'},
     @{type='cold_start';  value=1500},
+    @{type='stall';       value=45;  videoId='4'},
+    @{type='app_launch';  value=800},
     @{type='bogus_type';  value=42}
 ) }
 $r = Post-Json "$Base/api/v1/metrics/client" $batch $auth
-Check 'batch accepted=4 (invalid type skipped)' ($r.code -eq 0 -and $r.data.accepted -eq 4)
+Check 'batch accepted=6 (invalid type skipped)' ($r.code -eq 0 -and $r.data.accepted -eq 6)
 
 # 5) empty batch -> 400
 $got400 = $false
@@ -77,6 +79,8 @@ Start-Sleep -Milliseconds 300
 $m = Invoke-RestMethod -Uri "$Base/api/v1/admin/metrics" -Headers @{'X-Admin-Key'=$Key} -TimeoutSec 15
 $ff = $m.data.clientPerformance.first_frame
 $cs = $m.data.clientPerformance.cold_start
+$st = $m.data.clientPerformance.stall
+$al = $m.data.clientPerformance.app_launch
 Check 'clientPerformance.first_frame present' ($null -ne $ff)
 Check 'first_frame count >= 3' ($ff.count -ge 3)
 Check 'first_frame min <= 111'  ($ff.min -le 111)
@@ -84,6 +88,8 @@ Check 'first_frame max >= 333'  ($ff.max -ge 333)
 Check 'first_frame p50 in range' ($ff.p50 -ge $ff.min -and $ff.p50 -le $ff.max)
 Check 'first_frame p95 >= p50'  ($ff.p95 -ge $ff.p50)
 Check 'cold_start present count>=1' ($null -ne $cs -and $cs.count -ge 1)
+Check 'stall present count>=1'      ($null -ne $st -and $st.count -ge 1)
+Check 'app_launch present count>=1' ($null -ne $al -and $al.count -ge 1)
 Check 'bogus_type not stored' ($null -eq $m.data.clientPerformance.bogus_type)
 
 Write-Host "`n== e2e-apm-report: $script:pass passed, $script:fail failed =="

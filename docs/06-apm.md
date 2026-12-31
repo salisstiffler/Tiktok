@@ -17,7 +17,9 @@
 - `Apm.init()`:在 `main()` 最先调用,作为冷启动计时基线;同时启动 30s 定时冲刷。
 - `Apm.markFirstFrame(videoId, ms)`:`_VideoCard._initPlayer` 在 `play()` 完成后调用,记录该视频首帧时延;**首个**就绪视频同时记「冷启动→首帧」。
 - **批量上报(已闭环)**:样本进缓冲,满 10 条或每 30s 冲刷一次,经 `Apm.reporter`(`main.dart` 注入,复用 `ApiClient.dio` 自动带鉴权)POST `/api/v1/metrics/client`;未登录跳过,失败静默(埋点不影响主流程)。
-- `Apm.summary()`:首帧样本数与平均时延汇总。
+- **卡顿(`stall`)**:`_VideoCardState` 监听 `VideoPlayerController` 值变化,`isBuffering` false→true 记起点、true→false 算区间时长,>0 即 `Apm.markStall(videoId, ms)` 上报。
+- **启动完成(`app_launch`)**:`main()` 在 `runApp` 后注册首个帧回调,记录「`Apm.init()`→首帧 UI 完成」时延(与 `cold_start`「启动→首条视频可播」互补)。
+- `Apm.summary()`:首帧与卡顿的样本数/平均时延汇总。
 - 输出经 `debugPrint` → Web 端即浏览器 console(`[APM]` 前缀),便于 E2E 验证;移动端/桌面同样输出到日志。
 
 日志样例:
@@ -42,5 +44,5 @@
 ## 5. 上报与演进
 - **已落地(第一方收集器)**:客户端批量上报 → 服务端内存聚合 → `/admin/metrics` `clientPerformance` 组暴露分位数。E2E:`server/e2e-apm-report.ps1`(16 项断言全过);浏览器全链路实测:10 个首帧样本上报 accepted,聚合 p50=108ms/p95=333ms。
 - **限制**:收集器为**单实例内存态**——多实例部署时各实例独立聚合,且进程重启清零。规模化需换共享后端(Redis 有序集合/时序库)或 APM 网关。
-- **后续**:接第三方 APM(Firebase Performance、Sentry、自建指标网关)做长期留存、告警与面板;`stall`(卡顿)与 `app_launch` 指标类型已在服务端白名单预留,客户端埋点待补。
+- **后续**:接第三方 APM(Firebase Performance、Sentry、自建指标网关)做长期留存、告警与面板。客户端四类指标(`first_frame`/`cold_start`/`stall`/`app_launch`)埋点均已落地;滑动帧率(FPS)仍需真机 profiling。
 - 与服务端 `/admin/metrics`(阶段 9)互补:服务端看资源与依赖健康,客户端看真实用户体验。

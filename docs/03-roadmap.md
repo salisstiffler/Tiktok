@@ -167,6 +167,7 @@
   (`[APM]` 前缀输出 console),样本批量上报 `POST /metrics/client`(满 10 条或每 30s 冲刷,复用 ApiClient 鉴权);
   服务端 `ClientMetricsCollector` 内存聚合,`/admin/metrics` 新增 `clientPerformance` 组(p50/p95/p99/min/max/avg)。
   E2E `server/e2e-apm-report.ps1` 16/16 通过;浏览器全链路实测:10 样本上报聚合 p50=108ms/p95=333ms。详见 `docs/06-apm.md`。
+  客户端四类指标(`first_frame`/`cold_start`/`stall`/`app_launch`)埋点全部落地(stall 由播放器 isBuffering 区间检测,app_launch 由首帧 UI 回调计时)。
   余留:真机 FPS 与精确首帧渲染 profiling、多实例共享聚合(当前单实例内存态)、第三方 APM 后端长期留存与告警。
 - **验收**: 核心体验指标达标(见架构文档 §5)
 
