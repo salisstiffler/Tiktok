@@ -87,9 +87,19 @@
 - `POST /live/{id}/messages` `{content}` → 发送弹幕(REST 兜底,WS 不可用时使用;内容 1–200 字、同房间同用户 500ms 限速;成功即向全房间广播)
 - **WebSocket** `/api/v1/ws/live?token=<accessToken>&liveId=<id>`(实时弹幕通道,阶段 6b):
   - 客户端 → `{"type":"chat","content":"..."}` / `{"type":"ping"}`
-  - 服务端 → `{"type":"connected","liveId":"...","history":[...]}`(入房即发最近历史)/ `{"type":"chat","data":{id,userId,username,nickname,content,createdAt}}`(广播)/ `{"type":"error","data":{"message":"..."}}` / `{"type":"live-ended"}`(主播下播,随后服务端关闭连接)/ `{"type":"pong"}`
+  - 服务端 → `{"type":"connected","liveId":"...","history":[...]}`(入房即发最近历史)/ `{"type":"chat","data":{id,userId,username,nickname,content,createdAt,giftName?,giftIcon?,giftCount?}}`(广播;giftName 非空即礼物弹幕,阶段 6c)/ `{"type":"error","data":{"message":"..."}}` / `{"type":"live-ended"}`(主播下播,随后服务端关闭连接)/ `{"type":"pong"}`
   - 客户端心跳 25s;断线指数退避重连,live-ended 停止重连;重连后历史随 connected 帧重发,客户端按消息 id 去重
 - SRS 不可达时 `streaming` 降级为 false(SrsClient 容错),不影响直播间其余功能
+
+## 礼物与钱包 /api/v1(阶段 6c)
+- `GET /gifts` → `{items: [{id, name, icon, coinPrice}]}`(上架礼物目录,按 sortOrder;icon 为 emoji)
+- `GET /wallet` → `{balance}`(当前用户金币余额;users.coin_balance)
+- `POST /wallet/recharge` `{amount}` → `{balance}`(充值,**演示接口**:amount 1–1,000,000 直接入账,无支付渠道;生产需对接支付网关 + 异步回调 + 平台抽成)
+- `POST /live/{id}/gifts` `{giftId, count}` → `{message, balance}`(送礼物;count 1–99;校验:直播必须 living、不能送自己、礼物上架、余额充足;cost = coinPrice × count)
+  - 服务端单事务:条件 UPDATE 原子扣款(`coin_balance >= cost`,影响 0 行即余额不足抛 400)→ 写 live_gifts 流水 → 主播 coin_balance 入账 → 返回新余额
+  - 礼物弹幕复用 `LiveChatMessage`(giftName/giftIcon/giftCount 非空即礼物),服务端向全房间广播(含发送方),客户端按消息 id 去重;弹幕 content 形如 `送达 🌹 玫瑰 x3`
+  - 错误:余额不足 / 礼物不存在或下架 / 非 living / 送自己 → 400(insufficient coin balance 等)
+- 注:`POST /live/{id}/events` 的 `type:"gift"` 为旧版点赞式计数事件(不落钱包),真实打赏走本接口
 
 ## 通知 /api/v1/notifications(阶段 7)
 - `GET /notifications?cursor&limit&type=` → `{items: [{id, type, actor, targetType, targetId, videoId?, content, read, createdAt}], nextCursor}`

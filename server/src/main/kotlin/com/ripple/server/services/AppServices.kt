@@ -62,4 +62,8 @@ class AppServices(config: AppConfig) {
     val srsClient = SrsClient(config)
     val liveChatGateway = LiveChatGateway()
     val liveService = LiveService(liveRepository, userRepository, srsClient, config, liveChatGateway)
+
+    // 阶段 6c:礼物与钱包(目录/充值/发送;礼物弹幕复用弹幕网关广播)
+    val giftRepository = com.ripple.server.repositories.GiftRepository()
+    val giftService = GiftService(giftRepository, liveRepository, userRepository, liveChatGateway)
 }

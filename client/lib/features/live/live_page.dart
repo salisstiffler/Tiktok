@@ -11,6 +11,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/auth_repository.dart';
+import '../../data/repositories/gift_repository.dart';
 import '../../data/repositories/live_repository.dart';
 import 'live_player/live_player.dart';
 
@@ -302,6 +303,10 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
   LiveChatSocket? _chatSocket;
   bool _chatEnded = false;
 
+  // ---- 礼物(阶段 6c)----
+  List<Gift>? _gifts; // 面板打开时懒加载
+  int _wallet = -1; // -1 = 未加载
+
   @override
   void initState() {
     super.initState();
@@ -432,6 +437,50 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
     }
   }
 
+  /// 打开礼物面板(阶段 6c):懒加载目录 + 余额。
+  Future<void> _openGiftPanel() async {
+    if (_chatEnded || _room.status != 'living') return;
+    final repo = ref.read(giftRepositoryProvider);
+    try {
+      final gifts = await repo.catalog();
+      final wallet = await repo.wallet();
+      if (!mounted) return;
+      setState(() {
+        _gifts = gifts;
+        _wallet = wallet;
+      });
+      if (!context.mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: AppColors.surface,
+        isScrollControlled: true,
+        builder: (context) => _GiftPanel(
+          gifts: _gifts!,
+          wallet: _wallet,
+          // 充值(演示 +500):返回新余额,面板自行刷新
+          onRecharge: () async => repo.recharge(500),
+          // 发送礼物:成功返回新余额(弹幕已合并进列表);失败弹提示并返回 null
+          onSend: (gift, count) async {
+            try {
+              final result = await repo.send(_room.id, gift.id, count: count);
+              if (mounted) _mergeChats([result.message]);
+              return result.balance;
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorText(e))));
+              }
+              return null;
+            }
+          },
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorText(e))));
+      }
+    }
+  }
+
   Future<void> _end() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -541,7 +590,7 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
                           label: const Text('下播'),
                         ),
                       )
-                    else
+                    else ...[
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: _likeBusy ? null : _like,
@@ -552,6 +601,15 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      // 礼物(阶段 6c):主播不能给自己送,仅观众可见
+                      IconButton(
+                        onPressed: _openGiftPanel,
+                        icon: const Icon(Icons.card_giftcard, color: Colors.white),
+                        tooltip: '送礼物',
+                        style: IconButton.styleFrom(backgroundColor: Colors.white12),
+                      ),
+                    ],
                   ],
                 ),
               ],
@@ -648,6 +706,44 @@ class _ChatList extends StatelessWidget {
         itemCount: chats.length,
         itemBuilder: (context, i) {
           final m = chats[i];
+          // 礼物弹幕(阶段 6c):渐变底色 + 图标 + 名称 xN
+          if (m.isGift) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xCC7C4DFF), Color(0xCCFF4081)],
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${m.nickname} ',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        TextSpan(
+                          text: '送出 ${m.giftIcon} ${m.giftName} x${m.giftCount}',
+                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            );
+          }
           return Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Align(
@@ -762,6 +858,189 @@ class _StreamRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 礼物面板(阶段 6c):礼物网格 + 数量选择 + 余额/充值 + 发送。
+/// 余额由面板自管理:充值/发送回调返回新余额时刷新(模态框内容不随父级重建)。
+class _GiftPanel extends StatefulWidget {
+  const _GiftPanel({
+    required this.gifts,
+    required this.wallet,
+    required this.onRecharge,
+    required this.onSend,
+  });
+
+  final List<Gift> gifts;
+  final int wallet;
+
+  /// 充值(演示);返回新余额,失败抛异常。
+  final Future<int> Function() onRecharge;
+
+  /// 发送礼物;成功返回新余额,失败返回 null(提示由调用方弹出)。
+  final Future<int?> Function(Gift gift, int count) onSend;
+
+  @override
+  State<_GiftPanel> createState() => _GiftPanelState();
+}
+
+class _GiftPanelState extends State<_GiftPanel> {
+  Gift? _selected;
+  int _count = 1;
+  late int _wallet = widget.wallet;
+  bool _busy = false;
+  bool _recharging = false;
+
+  Future<void> _recharge() async {
+    if (_recharging) return;
+    setState(() => _recharging = true);
+    try {
+      final balance = await widget.onRecharge();
+      if (mounted) setState(() => _wallet = balance);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorText(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _recharging = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final gift = _selected;
+    if (gift == null || _busy) return;
+    setState(() => _busy = true);
+    final balance = await widget.onSend(gift, _count);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (balance != null) _wallet = balance;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = _selected;
+    final total = selected == null ? 0 : selected.coinPrice * _count;
+    final affordable = selected != null && _wallet >= total;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 头部:标题 + 余额 + 充值(演示)
+            Row(
+              children: [
+                const Text(
+                  '送礼物',
+                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white10,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '余额 $_wallet 🪙',
+                    style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: _recharging ? null : _recharge,
+                  child: Text(_recharging ? '充值中…' : '充值 +500'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            // 礼物网格
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 0.82,
+              ),
+              itemCount: widget.gifts.length,
+              itemBuilder: (context, i) {
+                final g = widget.gifts[i];
+                final isSelected = selected?.id == g.id;
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() => _selected = g),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: isSelected ? Colors.white12 : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSelected ? Colors.pinkAccent : Colors.transparent,
+                        width: 1.5,
+                      ),
+                    ),
+                    padding: const EdgeInsets.all(6),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(g.icon, style: const TextStyle(fontSize: 26)),
+                        const SizedBox(height: 2),
+                        Text(
+                          g.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white70, fontSize: 11),
+                        ),
+                        Text(
+                          '${g.coinPrice} 🪙',
+                          style: const TextStyle(color: Colors.amberAccent, fontSize: 10),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            // 数量 + 发送
+            Row(
+              children: [
+                IconButton(
+                  onPressed: _count > 1 ? () => setState(() => _count--) : null,
+                  icon: const Icon(Icons.remove_circle_outline, color: Colors.white70),
+                ),
+                SizedBox(
+                  width: 32,
+                  child: Text(
+                    'x$_count',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                IconButton(
+                  onPressed: _count < 99 ? () => setState(() => _count++) : null,
+                  icon: const Icon(Icons.add_circle_outline, color: Colors.white70),
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: (affordable && !_busy) ? _send : null,
+                  style: FilledButton.styleFrom(backgroundColor: Colors.pinkAccent),
+                  child: Text(
+                    selected == null
+                        ? '请选择礼物'
+                        : (_wallet < total ? '余额不足' : '送出 x$_count · $total 🪙'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

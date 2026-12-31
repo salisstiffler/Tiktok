@@ -70,6 +70,7 @@ fun Application.configureRouting(services: AppServices) {
                 searchRoutes(services)      // 阶段 4:搜索与话题
                 messageRoutes(services)     // 阶段 5:私信 REST
                 liveRoutes(services)        // 阶段 6:直播(开发模式)
+                giftRoutes(services)        // 阶段 6c:礼物与钱包
                 notificationRoutes(services) // 阶段 7:通知
                 deviceRoutes(services)       // 阶段 8b:推送设备
                 eventRoutes(services)        // 阶段 8c:行为埋点

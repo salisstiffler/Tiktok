@@ -27,7 +27,7 @@ Hashtag 1──n VideoTag n──1 Video (话题关联)
 ## 核心实体字段
 
 ### User
-`id (bigint), username (unique,64), phone?, email?, password_hash (nullable,短信登录用户可空), avatar_url?, nickname, bio, status (active|banned|deleted), follower_count, following_count, created_at, updated_at`
+`id (bigint), username (unique,64), phone?, email?, password_hash (nullable,短信登录用户可空), avatar_url?, nickname, bio, status (active|banned|deleted), follower_count, following_count, coin_balance (金币钱包,阶段 6c), created_at, updated_at`
 
 ### Video
 `id, author_id, description, status, duration_ms, cover_url?, source_key?, like_count, comment_count, share_count, favorite_count, created_at, published_at?`
@@ -66,7 +66,13 @@ published → 作者软删(删除视频接口)
 
 ### Live
 `id, anchor_id, title, status (living|ended|banned), stream_key (unique,64), viewer_peak, started_at, ended_at?`
-**实现差异**:REST 生命周期(开播/进入/点赞事件/下播)已接 SRS 真实流媒体——开播生成 64 位随机 streamKey 并产出 RTMP 推流地址;流是否在播以 SRS API 实时探测(`streaming` 字段,非落库)。弹幕(阶段 6b)为内存实现:`LiveChatMessage: id, liveId, userId, username, nickname, content, createdAt`,每房间环形历史 cap=50(不落库,下播即清),WS 实时广播 + REST 历史/发送兜底;礼物未实装。
+**实现差异**:REST 生命周期(开播/进入/点赞事件/下播)已接 SRS 真实流媒体——开播生成 64 位随机 streamKey 并产出 RTMP 推流地址;流是否在播以 SRS API 实时探测(`streaming` 字段,非落库)。弹幕(阶段 6b)为内存实现:`LiveChatMessage: id, liveId, userId, username, nickname, content, createdAt, giftName?, giftIcon?, giftCount?`(giftName 非空即礼物弹幕,阶段 6c),每房间环形历史 cap=50(不落库,下播即清),WS 实时广播 + REST 历史/发送兜底。
+
+### Gift / LiveGift / 钱包(阶段 6c)
+- **Gift**(礼物目录):`id, name, icon (emoji), coin_price, sort_order, enabled` — 6 条种子(玫瑰🌹10/爱心❤️20/甜甜圈🍩50/火箭🚀100/皇冠👑500/跑车🏎️1000)
+- **LiveGift**(礼物流水):`id, live_id, sender_id, receiver_id (=直播主播), gift_id, gift_count, coin_total, created_at` — 每次发送落一条
+- **钱包**:`users.coin_balance`(金币余额)
+**实现差异**:发送为单事务——条件 UPDATE 原子扣款(`coin_balance >= cost`,影响 0 行即余额不足)→ 写流水 → 主播入账 → 返回新余额;礼物弹幕复用 LiveChatMessage 广播(含发送方),客户端按消息 id 去重。充值为演示接口(1–1,000,000 直接入账),生产需对接支付网关 + 平台抽成。
 
 ### Notification
 `id, user_id, actor_id?, type (like|comment|follow|system), target_type?, target_id?, video_id?, content?, read, created_at`

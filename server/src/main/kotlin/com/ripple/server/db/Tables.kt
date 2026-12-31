@@ -16,6 +16,7 @@ object Users : Table("users") {
     val status = varchar("status", 16)
     val followerCount = long("follower_count")
     val followingCount = long("following_count")
+    val coinBalance = long("coin_balance")
     val createdAt = long("created_at")
     val updatedAt = long("updated_at")
     override val primaryKey = PrimaryKey(id)
@@ -149,6 +150,30 @@ object Lives : Table("lives") {
     val viewerPeak = integer("viewer_peak")
     val startedAt = long("started_at")
     val endedAt = long("ended_at").nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** 礼物目录(V5__gifts.sql)。icon 为 emoji;coinPrice 为金币单价。 */
+object Gifts : Table("gifts") {
+    val id = long("id").autoIncrement()
+    val name = varchar("name", 64)
+    val icon = varchar("icon", 16)
+    val coinPrice = integer("coin_price")
+    val sortOrder = integer("sort_order")
+    val enabled = bool("enabled")
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** 礼物发送记录(V5__gifts.sql)。receiverId = 直播主播。 */
+object LiveGifts : Table("live_gifts") {
+    val id = long("id").autoIncrement()
+    val liveId = long("live_id").references(Lives.id)
+    val senderId = long("sender_id").references(Users.id)
+    val receiverId = long("receiver_id").references(Users.id)
+    val giftId = long("gift_id").references(Gifts.id)
+    val giftCount = integer("gift_count")
+    val coinTotal = integer("coin_total")
+    val createdAt = long("created_at")
     override val primaryKey = PrimaryKey(id)
 }
 

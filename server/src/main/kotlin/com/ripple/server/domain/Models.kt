@@ -236,7 +236,8 @@ data class LiveDetailDto(
     val viewers: Long,
 )
 
-/** 直播弹幕(阶段 6b):WS 实时广播 + 内存环形历史(最近 50 条,不持久化)。 */
+/** 直播弹幕(阶段 6b):WS 实时广播 + 内存环形历史(最近 50 条,不持久化)。
+ *  礼物消息(阶段 6c)复用本结构:giftName 非空即礼物弹幕,客户端按礼物样式渲染。 */
 @Serializable
 data class LiveChatMessage(
     val id: String,
@@ -245,11 +246,44 @@ data class LiveChatMessage(
     val nickname: String,
     val content: String,
     val createdAt: Long,
+    val giftName: String? = null,
+    val giftIcon: String? = null,
+    val giftCount: Int = 1,
 )
 
 /** 弹幕发送请求(REST 兜底通道;实时优先走 /ws/live)。 */
 @Serializable
 data class LiveChatSendRequest(val content: String)
+
+// ---------- 礼物与钱包(阶段 6c) ----------
+
+/** 礼物目录项(公开)。 */
+@Serializable
+data class GiftDto(
+    val id: String,
+    val name: String,
+    val icon: String, // emoji
+    val coinPrice: Int,
+)
+
+/** 发送礼物请求:giftId + 数量(1..99)。 */
+@Serializable
+data class SendGiftRequest(val giftId: String, val count: Int = 1)
+
+/** 钱包余额。 */
+@Serializable
+data class WalletDto(val balance: Long)
+
+/** 充值请求(演示接口;生产应接支付渠道回调后入账)。 */
+@Serializable
+data class RechargeRequest(val amount: Long)
+
+/** 发送礼物响应:广播的礼物弹幕 + 发送方新余额。 */
+@Serializable
+data class SendGiftResponse(
+    val message: LiveChatMessage,
+    val balance: Long,
+)
 
 // ---------- 行为埋点(阶段 8c) ----------
 

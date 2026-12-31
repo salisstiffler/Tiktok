@@ -354,6 +354,7 @@ class LiveRoom {
 }
 
 /// 直播弹幕(阶段 6b):WS 实时广播,服务端仅保留内存历史(最近 50 条)。
+/// 礼物消息(阶段 6c)复用本结构:giftName 非空即礼物弹幕。
 class LiveChatMessage {
   const LiveChatMessage({
     required this.id,
@@ -362,6 +363,9 @@ class LiveChatMessage {
     required this.nickname,
     required this.content,
     required this.createdAt,
+    this.giftName,
+    this.giftIcon,
+    this.giftCount = 1,
   });
 
   final String id;
@@ -371,6 +375,13 @@ class LiveChatMessage {
   final String content;
   final int createdAt;
 
+  /// 礼物弹幕字段(giftName 非空时客户端按礼物样式渲染)。
+  final String? giftName;
+  final String? giftIcon;
+  final int giftCount;
+
+  bool get isGift => giftName != null;
+
   factory LiveChatMessage.fromJson(Map<String, dynamic> json) => LiveChatMessage(
         id: json['id'].toString(),
         userId: json['userId']?.toString() ?? '',
@@ -378,7 +389,42 @@ class LiveChatMessage {
         nickname: json['nickname'] as String? ?? json['username'] as String? ?? '',
         content: json['content'] as String? ?? '',
         createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+        giftName: json['giftName'] as String?,
+        giftIcon: json['giftIcon'] as String?,
+        giftCount: (json['giftCount'] as num?)?.toInt() ?? 1,
       );
+}
+
+// ---------- 礼物与钱包(阶段 6c) ----------
+
+/// 礼物目录项。
+class Gift {
+  const Gift({
+    required this.id,
+    required this.name,
+    required this.icon,
+    required this.coinPrice,
+  });
+
+  final String id;
+  final String name;
+  final String icon; // emoji
+  final int coinPrice;
+
+  factory Gift.fromJson(Map<String, dynamic> json) => Gift(
+        id: json['id'].toString(),
+        name: json['name'] as String? ?? '',
+        icon: json['icon'] as String? ?? '🎁',
+        coinPrice: (json['coinPrice'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// 发送礼物响应:礼物弹幕 + 发送方新余额。
+class SendGiftResult {
+  const SendGiftResult({required this.message, required this.balance});
+
+  final LiveChatMessage message;
+  final int balance;
 }
 
 // ---------- 通知(阶段 7) ----------
