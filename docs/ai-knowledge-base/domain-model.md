@@ -79,12 +79,12 @@ published → 作者软删(删除视频接口)
 ### Notification
 `id, user_id, actor_id?, type (like|comment|follow|system), target_type?, target_id?, video_id?, content?, read, created_at`
 — 点赞视频/评论视频/被关注时写入;收件箱游标分页 + 未读数 + 单条/全部已读。
-**阶段 8b**:写入后经 PushDispatcher 向接收者全部已注册设备分发推送(失败仅记日志,不影响落库)。
+**阶段 8b**:写入后经 PushDispatcher 向接收者全部已注册设备分发推送(失败仅记日志,不影响落库)。android/ios 令牌经 FCM HTTP v1 发送(FcmPushDispatcher,配置齐备时启用);web 平台令牌不走 FCM;FCM 返回 UNREGISTERED 时自动删除该设备行。
 
 ### Device(推送设备,阶段 8b)
 `id, user_id (FK→users), platform (android|ios|web), push_token, created_at, updated_at`
 — 唯一索引 `(user_id, platform, push_token)` 保证注册幂等;客户端上报 FCM/APNs 令牌。
-**实现差异**:分发为日志占位(LoggingPushDispatcher),未接 FCM/APNs 凭证;生产应改异步队列分发并校验令牌。
+**实现差异**:分发实现二选一——配置 `FCM_PROJECT_ID`+`FCM_CREDENTIALS` 时用 FcmPushDispatcher(HTTP v1,令牌缓存、UNREGISTERED 自清理),否则 LoggingPushDispatcher 日志占位;APNs 未接;生产应改异步队列分发并校验令牌。
 
 ### ModerationReport
 `reporter_id, target_type (video|comment|user), target_id, reason, status (pending|...), created_at` — 举报入库;机审/人审队列预留。

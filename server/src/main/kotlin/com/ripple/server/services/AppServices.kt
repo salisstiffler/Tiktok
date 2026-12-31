@@ -35,9 +35,14 @@ class AppServices(config: AppConfig) {
     // 阶段 7:通知(先构造:UserService / InteractionService 需要写入通知)
     val notificationRepository = NotificationRepository()
 
-    // 阶段 8b:推送设备与分发(开发默认 LoggingPushDispatcher;生产接 FCM/APNs)
+    // 阶段 8b:推送设备与分发(配置 FCM_PROJECT_ID + FCM_CREDENTIALS 即启用 FCM;否则 Logging)
     val deviceRepository = com.ripple.server.repositories.DeviceRepository()
-    val pushDispatcher: PushDispatcher = LoggingPushDispatcher()
+    val pushDispatcher: PushDispatcher =
+        if (config.fcmProjectId.isNotBlank() && config.fcmCredentials.isNotBlank()) {
+            FcmPushDispatcher(config, deviceRepository)
+        } else {
+            LoggingPushDispatcher()
+        }
 
     val notificationService = NotificationService(notificationRepository, userRepository, deviceRepository, pushDispatcher)
 

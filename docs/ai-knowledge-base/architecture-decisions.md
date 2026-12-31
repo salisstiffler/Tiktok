@@ -99,6 +99,15 @@
   生产化时建议改为异步队列(Redis)分发 + 令牌合法性校验(FCM 注册响应)。
   客户端暂不集成 firebase_messaging(避免引入 Google 服务依赖拖慢 Web/桌面构建),
   令牌上报端点已就绪。
+- **修订(2026-12-31,阶段 8b)**:新增 `FcmPushDispatcher`(纯 JDK 实现,无 Firebase SDK 依赖):
+  服务账号 JSON(内联或文件路径)→ PKCS#8 私钥签 RS256 JWT 断言(iss/scope/aud/exp/iat)
+  → POST token 端点换 access_token(缓存至 exp-60s)→ Bearer 调
+  `{apiBase}/v1/projects/{projectId}/messages:send`。配置 `FCM_PROJECT_ID`/`FCM_CREDENTIALS`
+  (可选 `FCM_TOKEN_URI`/`FCM_API_BASE` 便于指向 mock)齐备即在 AppServices 启用,
+  否则维持 LoggingPushDispatcher——抽象零改动兑现。仅 android/ios 令牌发送,web 跳过;
+  UNREGISTERED 响应自动删除设备行;全部失败 runCatching 兜底仅日志。
+  E2E:`mock-fcm.ps1`(HttpListener 19099)+ 临时生成的服务账号,`e2e-fcm.ps1` 验证
+  令牌交换/仅 android 令牌收到发送/通知落库。APNs 仍待 Apple 凭证。
 
 ## ADR-015: 客户端草稿箱按平台条件实现(移动端文件持久化,Web 内存)
 - 背景: 拍摄页需要"草稿箱"(段文件 + 描述暂存,恢复/删除)。移动端有文件系统;

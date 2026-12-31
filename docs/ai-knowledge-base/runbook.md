@@ -55,6 +55,13 @@ docker compose up -d srs      # 或手工: docker run -d --name ripple-srs -p 19
 - 礼物端到端脚本:`pwsh server\e2e-gifts.ps1`(注册双用户→开播→礼物目录≥6→观众余额 0→充值 1000→送玫瑰×3→WS 广播礼物弹幕 + 余额 970 + DB 流水→余额不足/送自己/礼物下架/非 living 等错误分支→下播后拒绝;全过输出 `E2E GIFTS PASS`)。DB 流水核对:`docker exec ripple-postgres psql -U ripple -d ripple -c "select * from live_gifts order by id desc limit 5;"`。
   注意:用 PowerShell 7(pwsh)运行;Windows PowerShell 5.1 下 Invoke-WebRequest 对 m3u8 返回字节数组,脚本已兼容,但建议统一 pwsh。
 - 私信图片端到端脚本:`pwsh server\e2e-image-msg.ps1`(注册双用户→建会话→生成测试 PNG→上传 `POST /media/upload-image`→媒体代理回源字节一致→REST 发 image 消息→B 拉历史校验 contentType=image→会话列表摘要 `[图片]`→WS 实时推送→错误分支:错误 Content-Type 400/未带 token 401/声明与实际字节不符拒绝;全过输出 `E2E IMAGE-MSG PASS`)。图片存 S3 `images/` 前缀,经 `GET /media/{...}` 代理展示(白名单含 `images/`)。
+- FCM 推送端到端脚本(阶段 8b):`pwsh server\e2e-fcm.ps1`(注册 A/B→B 注册 android+web 设备→A 关注 B 触发通知→断言 mock 收到 JWT 令牌交换与 `messages:send`(仅 android 令牌,web 不发)→B 通知落库;全过输出 `E2E FCM PASS`)。
+  前置:先起 `pwsh server\mock-fcm.ps1`(HttpListener 127.0.0.1:19099,请求记 `.tmp\fcm-mock.log`),
+  生成临时服务账号 JSON(RSA 2048 + `ExportPkcs8PrivateKeyPem` 写 `.tmp\fcm-sa.json`),
+  服务端带环境变量启动:`FCM_PROJECT_ID=e2e-test`、`FCM_CREDENTIALS=<json路径>`、
+  `FCM_TOKEN_URI=http://127.0.0.1:19099/token`、`FCM_API_BASE=http://127.0.0.1:19099`。
+  注意:服务端会缓存 access_token(至 exp-60s),mock 重启清空日志后须重启服务端才能再产生 /token 记录;
+  HttpListener 经 http.sys 监听,按端口杀进程得到的是 System(pid 4),要按命令行匹配 pwsh 进程。
 - 首个 HLS 分片约在推流后 10s 内生成;Web 直播间播放用 `.flv` 地址(低延迟),移动端用 `.m3u8`。
 
 ## 冒烟测试

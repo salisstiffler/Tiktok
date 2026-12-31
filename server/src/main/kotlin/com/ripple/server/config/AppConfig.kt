@@ -37,6 +37,15 @@ data class AppConfig(
     val srsHttpHost: String,
     /** SRS HTTP API 基址(查询推流状态)。 */
     val srsApiBase: String,
+    // ---- 阶段 8b:FCM 推送 ----
+    /** FCM 项目 ID;与凭证同时配置才启用 FcmPushDispatcher,否则用 LoggingPushDispatcher。 */
+    val fcmProjectId: String,
+    /** 服务账号凭证:内联 JSON 或文件路径(private_key 为 PKCS#8 PEM)。 */
+    val fcmCredentials: String,
+    /** OAuth2 token 端点(E2E 可指向本地 mock)。 */
+    val fcmTokenUri: String,
+    /** FCM API 基址(E2E 可指向本地 mock)。 */
+    val fcmApiBase: String,
 ) {
     companion object {
         private fun env(name: String, default: String): String =
@@ -70,6 +79,10 @@ data class AppConfig(
             srsRtmpHost = env("SRS_RTMP_HOST", "localhost:1935"),
             srsHttpHost = env("SRS_HTTP_HOST", "localhost:8088"),
             srsApiBase = env("SRS_API_BASE", "http://localhost:1985"),
+            fcmProjectId = env("FCM_PROJECT_ID", ""),
+            fcmCredentials = env("FCM_CREDENTIALS", ""),
+            fcmTokenUri = env("FCM_TOKEN_URI", "https://oauth2.googleapis.com/token"),
+            fcmApiBase = env("FCM_API_BASE", "https://fcm.googleapis.com"),
         )
     }
 }

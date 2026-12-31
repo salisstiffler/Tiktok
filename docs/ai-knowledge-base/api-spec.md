@@ -111,7 +111,7 @@
 - `POST /notifications/{id}/read` → 单条已读
 - `POST /notifications/read-all` → 全部已读
 - 通知触发:点赞视频 / 评论视频 / 被关注(写入 notifications 表,客户端收件箱铃铛展示角标)
-- 阶段 8b:通知写入后向接收者已注册设备经 `PushDispatcher` 分发推送(开发实现仅日志,生产接 FCM/APNs)
+- 阶段 8b:通知写入后向接收者已注册设备经 `PushDispatcher` 分发推送;配置 FCM 后 android/ios 令牌走 FCM HTTP v1(web 令牌跳过),未配置时仅日志
 
 ## 推送设备 /api/v1/devices(阶段 8b)
 - `POST /devices/register` body `{platform: "android"|"ios"|"web", pushToken}` → `{id, platform, createdAt, updatedAt}`(同 user+platform+token 幂等,只刷新 updatedAt)

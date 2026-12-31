@@ -85,4 +85,11 @@ class DeviceRepository {
             .where { Devices.userId eq userId }
             .map { it[Devices.platform] to it[Devices.pushToken] }
     }
+
+    /** FCM 返回 UNREGISTERED 时清理失效令牌(阶段 8b)。 */
+    fun deleteByToken(pushToken: String): Boolean = transaction {
+        Devices.deleteWhere {
+            org.jetbrains.exposed.sql.Op.build { Devices.pushToken eq pushToken }
+        } > 0
+    }
 }

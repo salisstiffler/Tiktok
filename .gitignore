@@ -35,3 +35,6 @@ secrets/
 Thumbs.db
 *.log
 dist/
+
+# 本地临时产物(服务账号/日志/草稿)
+server/.tmp/
