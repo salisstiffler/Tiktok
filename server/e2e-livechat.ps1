@@ -95,8 +95,8 @@ Write-Host "[8] REST history ok: count=1"
 # 8b. REST 发送兜底:观众经 REST 发弹幕 → 广播(含 wsB)→ 历史 +1
 $restMsg = Invoke-RestMethod -Uri "$base/live/$liveId/messages" -Method Post `
     -Headers @{ Authorization = "Bearer $viewerToken" } -ContentType "application/json" `
-    -Body (@{ content = "REST 兜底弹幕" } | ConvertTo-Json)
-if ($restMsg.data.content -ne "REST 兜底弹幕") { Write-Host "FAIL: REST send: $restMsg"; exit 1 }
+    -Body (@{ content = "rest fallback msg" } | ConvertTo-Json)
+if ($restMsg.data.content -ne "rest fallback msg") { Write-Host "FAIL: REST send: $restMsg"; exit 1 }
 $hist = Invoke-RestMethod -Uri "$base/live/$liveId/messages" -Headers @{ Authorization = "Bearer $viewerToken" }
 if (@($hist.data).Count -ne 2) { Write-Host "FAIL: history after REST send count=$(@($hist.data).Count)"; exit 1 }
 Write-Host "[8b] REST send + broadcast + history ok: count=2"

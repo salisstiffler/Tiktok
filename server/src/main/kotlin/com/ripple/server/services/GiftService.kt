@@ -53,7 +53,7 @@ class GiftService(
         val sender = users.findById(senderId)
             ?: throw NotFoundException("sender not found")
         val message = LiveChatMessage(
-            id = chatGateway.nextId(),
+            id = "", // 阶段 6d:落库后由数据库 id 回填(见 LiveChatGateway.broadcast)
             userId = senderId.toString(),
             username = sender.username,
             nickname = sender.nickname,
@@ -63,7 +63,8 @@ class GiftService(
             giftIcon = gift.icon,
             giftCount = count,
         )
-        chatGateway.broadcast(liveId, message)
-        return SendGiftResponse(message, balance)
+        // 阶段 6d:礼物弹幕同样先落库再广播;返回持久化后的消息
+        val persisted = chatGateway.broadcast(liveId, message)
+        return SendGiftResponse(persisted, balance)
     }
 }

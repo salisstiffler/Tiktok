@@ -68,7 +68,7 @@ published → 作者软删(删除视频接口)
 
 ### Live
 `id, anchor_id, title, status (living|ended|banned), stream_key (unique,64), viewer_peak, started_at, ended_at?`
-**实现差异**:REST 生命周期(开播/进入/点赞事件/下播)已接 SRS 真实流媒体——开播生成 64 位随机 streamKey 并产出 RTMP 推流地址;流是否在播以 SRS API 实时探测(`streaming` 字段,非落库)。弹幕(阶段 6b)为内存实现:`LiveChatMessage: id, liveId, userId, username, nickname, content, createdAt, giftName?, giftIcon?, giftCount?`(giftName 非空即礼物弹幕,阶段 6c),每房间环形历史 cap=50(不落库,下播即清),WS 实时广播 + REST 历史/发送兜底。
+**实现差异**:REST 生命周期(开播/进入/点赞事件/下播)已接 SRS 真实流媒体——开播生成 64 位随机 streamKey 并产出 RTMP 推流地址;流是否在播以 SRS API 实时探测(`streaming` 字段,非落库)。弹幕(阶段 6b;阶段 6d 持久化):`LiveChatMessage: id, liveId, userId, username, nickname, content, createdAt, giftName?, giftIcon?, giftCount?`(giftName 非空即礼物弹幕,阶段 6c),**发送即落库** `live_messages` 表(id 由 BIGSERIAL 生成后回填、username/nickname 为发送时快照、下播保留),WS 实时广播 + REST 历史/发送兜底,历史回放统一读库(最近 50 条)。
 
 ### Gift / LiveGift / 钱包(阶段 6c)
 - **Gift**(礼物目录):`id, name, icon (emoji), coin_price, sort_order, enabled` — 6 条种子(玫瑰🌹10/爱心❤️20/甜甜圈🍩50/火箭🚀100/皇冠👑500/跑车🏎️1000)

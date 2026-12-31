@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong
  * - 推流/拉流地址指向 SRS:RTMP 推流 + HLS 拉流(m3u8),见 AppConfig.srs*;
  * - streaming 标记来自 SrsClient 查询 SRS API;SRS 不可达时降级为 false,不影响元数据接口;
  * - 在线人数为内存计数(开发);生产应接 Redis(见 ADR-017);
- * - 弹幕(阶段 6b):经 [LiveChatGateway] WS 广播 + 内存环形历史(不持久化)。
+ * - 弹幕(阶段 6b;阶段 6d 持久化):经 [LiveChatGateway] 先落库再 WS 广播,历史回放读库。
  */
 class LiveService(
     private val lives: LiveRepository,
@@ -129,15 +129,15 @@ class LiveService(
         lastChatAt[key] = now
         val user = users.findById(userId)?.toDto() ?: throw NotFoundException("user not found")
         val message = LiveChatMessage(
-            id = chatGateway.nextId(),
+            id = "", // 阶段 6d:落库后由数据库 id 回填(见 LiveChatGateway.broadcast)
             userId = userId.toString(),
             username = user.username,
             nickname = user.nickname,
             content = text,
             createdAt = now,
         )
-        chatGateway.broadcast(liveId, message)
-        return message
+        // 阶段 6d:先落库再广播;返回持久化后的消息(含数据库 id)
+        return chatGateway.broadcast(liveId, message)
     }
 
     /** 下播收尾:广播 live-ended 并清理房间(WS 网关 + 限速表)。 */

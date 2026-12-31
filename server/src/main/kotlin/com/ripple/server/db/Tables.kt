@@ -186,6 +186,21 @@ object LiveGifts : Table("live_gifts") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/** 弹幕持久化(V7__live_messages.sql)。username/nickname 为发送时快照;礼物弹幕 giftName 非空。 */
+object LiveMessages : Table("live_messages") {
+    val id = long("id").autoIncrement()
+    val liveId = long("live_id").references(Lives.id)
+    val userId = long("user_id").references(Users.id)
+    val username = varchar("username", 64)
+    val nickname = varchar("nickname", 64)
+    val content = text("content")
+    val giftName = varchar("gift_name", 64).nullable()
+    val giftIcon = varchar("gift_icon", 16).nullable()
+    val giftCount = integer("gift_count")
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
 object FeedEvents : Table("feed_events") {
     val id = long("id").autoIncrement()
     val userId = long("user_id")

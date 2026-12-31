@@ -60,7 +60,9 @@ class AppServices(config: AppConfig) {
     // 阶段 6:直播信令;阶段 9:SRS 流媒体(RTMP 推流 + HLS 拉流 + 推流状态查询);阶段 6b:弹幕网关
     val liveRepository = LiveRepository()
     val srsClient = SrsClient(config)
-    val liveChatGateway = LiveChatGateway()
+    // 阶段 6d:弹幕持久化(网关广播前先落库,历史回放读库)
+    val liveMessageRepository = com.ripple.server.repositories.LiveMessageRepository()
+    val liveChatGateway = LiveChatGateway(liveMessageRepository)
     val liveService = LiveService(liveRepository, userRepository, srsClient, config, liveChatGateway)
 
     // 阶段 6c:礼物与钱包(目录/充值/发送;礼物弹幕复用弹幕网关广播)

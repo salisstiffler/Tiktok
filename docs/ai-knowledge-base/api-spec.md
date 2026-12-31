@@ -87,7 +87,7 @@
 - `GET /live/{id}?refresh=1` → 同上但**不增加观看计数**(客户端 5s 轮询专用,避免虚增人数)
 - `POST /live/{id}/events` `{type: "like"|"gift", count?}` → 返回最新 `{viewers, likeCount}`
 - `POST /live/{id}/end`(仅主播;结束后广场不再展示;同时关闭弹幕房间并广播 live-ended)
-- `GET /live/{id}/messages?limit` → 弹幕历史(REST 兜底;内存最近 50 条,limit 上限 200,下播即清)
+- `GET /live/{id}/messages?limit` → 弹幕历史(阶段 6d 起读库 `live_messages`,下播后仍可查,limit 上限 200,按时间正序)
 - `POST /live/{id}/messages` `{content}` → 发送弹幕(REST 兜底,WS 不可用时使用;内容 1–200 字、同房间同用户 500ms 限速;成功即向全房间广播)
 - **WebSocket** `/api/v1/ws/live?token=<accessToken>&liveId=<id>`(实时弹幕通道,阶段 6b):
   - 客户端 → `{"type":"chat","content":"..."}` / `{"type":"ping"}`
