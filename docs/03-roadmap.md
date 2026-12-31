@@ -93,7 +93,7 @@
   - 服务端:V7 迁移新建 `live_messages` 表(BIGSERIAL id + 发送时 username/nickname 快照 + 礼物字段;下播保留供回放);LiveMessageRepository(发送即落库 + 历史查询);LiveChatGateway 改造——broadcast 先落库取数据库 id 回填再广播,历史(connected 帧 / REST `GET /live/{id}/messages`)统一读库,内存环形历史移除;文字弹幕(REST/WS)与礼物弹幕统一走同一持久化路径
   - 客户端:无需改动(id 仍为字符串,connected 帧 history 与 REST 兜底通道复用;重启/重进房间即可看到历史)
   - 验证:server\e2e-livechat-persist.ps1 全过(8 步:注册三用户→开播→双观众弹幕→充值送礼物→历史 3 条含礼物且正序→下播→下播后历史仍可查→DB 行数核对)
-- 差异说明:封禁、回放、多码率转码、真实支付渠道(充值为演示接口 +500,直接入账,生产需对接支付网关 + 平台抽成)未实装。
+- 差异说明:回放、多码率转码、真实支付渠道(充值为演示接口 +500,直接入账,生产需对接支付网关 + 平台抽成)未实装;账号封禁已于阶段 7d 实装(管理端点 + 即时拦截)。
 
 **验收**: ffmpeg 推流 → SRS 检测 streaming=true → FLV 头校验(46 4C 56 01)→ HLS m3u8 可拉(server\e2e-live.ps1 全过);浏览器进入直播间真实出画(见下轮浏览器验证)。
 
@@ -111,6 +111,11 @@
   - 服务端:UserDto 增加 `blockedByMe`/`blockedMe` 方向字段(主页接口按查看者视角计算);新增 `GET /api/v1/users/me/blocked-me`(拉了我的用户,分页,按拉黑时间倒序);仓库层 `isBlockedBy`/`listBlockedMe`
   - 客户端:他人主页横幅按方向区分文案——「你已拉黑该用户」(带解除按钮)vs「对方已拉黑你」(只读);「拉黑的用户」页改双 Tab:「我拉黑的(可解除)」/「拉黑我的(只读)」,各自分页
   - E2E:`server/e2e-blocks.ps1` 扩展——方向字段(A 视角 blockedByMe=true / B 视角 blockedMe=true)、双向列表(A blocks=[B]、B blocked-me=[A]、反向为空)、解除后方向字段与列表同步清空;10 步全过
+- [x] **账号封禁(阶段 7d,2026-12-31)**:
+  - 数据:V8__ban_reason.sql 迁移(users 加 `ban_reason`;status 字段 V1 已有 active|banned|deleted)
+  - 服务端:管理端点 `POST /api/v1/admin/users/{id}/ban|unban`(`X-Admin-Key` 头鉴权,ADMIN_API_KEY 环境变量);封禁=置 banned + 记录原因 + 吊销全部 refresh token;认证层(JWT validate)每请求查封禁状态——被封用户存量 access token 立即 403/2002,登录/短信登录/刷新全拒绝;UserDto 加 `status`
+  - 客户端:User 模型加 `status`;统一错误文案对 2002 显示「账号已被封禁,如有疑问请联系客服」
+  - E2E:`server/e2e-admin.ps1` 6 步全过(无/错 key 403→封禁→存量 token 403 + 登录 403 + 刷新 401→封禁不存在用户 404→解封后恢复登录且 status=active);e2e-blocks 回归通过
 - 差异说明:机审 API 与人审后台未接;FCM 推送已接(HTTP v1,E2E 通过),APNs 未接(应用内通知中心已完备);青少年模式/数据导出未实装。
 
 **验收**: 违规内容可举报;通知产生→入库→客户端展示→已读闭环(已验证:like/comment/follow 三类通知 + 全部已读)。

@@ -54,6 +54,7 @@ fun Application.configureRouting(services: AppServices) {
         route("/api/v1") {
             // ---- 公开 ----
             authPublicRoutes(services)
+            adminRoutes(services, services.appConfig) // 阶段 7d:管理端(X-Admin-Key 鉴权,不走 JWT)
             get("/feed/trending") {
                 val limit = call.limitParam()
                 val cursor = call.cursorParam()

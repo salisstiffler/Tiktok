@@ -27,7 +27,7 @@ Hashtag 1──n VideoTag n──1 Video (话题关联)
 ## 核心实体字段
 
 ### User
-`id (bigint), username (unique,64), phone?, email?, password_hash (nullable,短信登录用户可空), avatar_url?, nickname, bio, status (active|banned|deleted), follower_count, following_count, coin_balance (金币钱包,阶段 6c), created_at, updated_at`
+`id (bigint), username (unique,64), phone?, email?, password_hash (nullable,短信登录用户可空), avatar_url?, nickname, bio, status (active|banned|deleted), ban_reason? (阶段 7d,封禁原因), follower_count, following_count, coin_balance (金币钱包,阶段 6c), created_at, updated_at`
 
 ### Video
 `id, author_id, description, status, duration_ms, cover_url?, source_key?, like_count, comment_count, share_count, favorite_count, created_at, published_at?`

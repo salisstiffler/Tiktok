@@ -64,6 +64,14 @@ data class UserDto(
     val blockedByMe: Boolean = false,
     /** 阶段 7c:方向细分——对方拉黑了我。 */
     val blockedMe: Boolean = false,
+    /** 阶段 7d:账号状态(active | banned | deleted)。 */
+    val status: String = "active",
+)
+
+/** 阶段 7d:封禁请求体(管理端)。reason 可为空。 */
+@Serializable
+data class BanRequest(
+    val reason: String = "",
 )
 
 @Serializable

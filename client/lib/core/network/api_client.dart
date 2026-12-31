@@ -71,7 +71,11 @@ class ApiClient {
 String apiErrorText(Object e) {
   if (e is DioException) {
     final err = e.error;
-    if (err is ApiException) return err.message;
+    if (err is ApiException) {
+      // 阶段 7d:账号封禁(2002)给中文友好提示
+      if (err.code == 2002) return '账号已被封禁,如有疑问请联系客服';
+      return err.message;
+    }
     return e.message ?? '网络错误,请检查服务是否启动';
   }
   return '$e';

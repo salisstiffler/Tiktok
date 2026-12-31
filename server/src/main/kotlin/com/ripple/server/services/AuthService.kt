@@ -88,6 +88,8 @@ class AuthService(
             RefreshTokens.update({ RefreshTokens.jti eq jti }) { it[RefreshTokens.revoked] = true }
         }
         val userId = stored[RefreshTokens.userId]
+        // 封禁校验:被封用户的 refresh token 不能续期(封禁时已吊销存量 refresh token,此处双保险)
+        if (users.findById(userId)?.status == "banned") throw AccountBanException()
         return issueTokens(userId)
     }
 

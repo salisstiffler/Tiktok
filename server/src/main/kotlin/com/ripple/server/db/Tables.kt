@@ -14,6 +14,7 @@ object Users : Table("users") {
     val avatarUrl = text("avatar_url").nullable()
     val bio = text("bio")
     val status = varchar("status", 16)
+    val banReason = text("ban_reason").nullable()
     val followerCount = long("follower_count")
     val followingCount = long("following_count")
     val coinBalance = long("coin_balance")

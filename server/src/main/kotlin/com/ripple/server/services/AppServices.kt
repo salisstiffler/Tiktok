@@ -28,6 +28,9 @@ class AppServices(config: AppConfig) {
 
     val authService = AuthService(config, userRepository)
 
+    // 阶段 7d:账号封禁/解封(管理端)
+    val adminService = AdminService(userRepository)
+
     // 阶段 8c:行为埋点 + 推荐(埋点先构造:交互服务/Feed 都依赖它)
     val eventRepository = com.ripple.server.repositories.EventRepository()
     val recommendationService = RecommendationService(videoRepository, eventRepository)

@@ -46,6 +46,9 @@ data class AppConfig(
     val fcmTokenUri: String,
     /** FCM API 基址(E2E 可指向本地 mock)。 */
     val fcmApiBase: String,
+    // ---- 账号封禁/管理 ----
+    /** 管理端 API 密钥(X-Admin-Key 头);生产环境必须覆盖,留空则管理端点全部拒绝。 */
+    val adminApiKey: String,
 ) {
     companion object {
         private fun env(name: String, default: String): String =
@@ -83,6 +86,7 @@ data class AppConfig(
             fcmCredentials = env("FCM_CREDENTIALS", ""),
             fcmTokenUri = env("FCM_TOKEN_URI", "https://oauth2.googleapis.com/token"),
             fcmApiBase = env("FCM_API_BASE", "https://fcm.googleapis.com"),
+            adminApiKey = env("ADMIN_API_KEY", "ripple-admin-dev-key"),
         )
     }
 }

@@ -120,6 +120,13 @@
 - `DELETE /devices/{id}` → 注销自己的设备(非本人/不存在返回 1004)
 - 令牌由客户端 Firebase Messaging / APNs 获取后上报;服务端只存储与分发,不做令牌合法性校验(生产应校验 FCM 注册响应)
 
+## 管理端 /api/v1/admin(阶段 7d)
+- 鉴权:请求头 `X-Admin-Key` 必须与服务端 `ADMIN_API_KEY` 一致(留空则整体禁用;默认值为开发密钥,生产必须覆盖),否则 1003/403
+- `POST /admin/users/{id}/ban` body `{reason}` → `{userId, status: "banned"}`;记录封禁原因(V8 迁移 `users.ban_reason`)、吊销该用户全部 refresh token;已签发的 access token 由认证层每请求查封禁状态即时拦截(403/2002),登录/刷新同样拒绝
+- `POST /admin/users/{id}/unban` → `{userId, status: "active"}`;清空封禁原因
+- 用户不存在 1004/404;对已删除用户封禁 1005/409
+- UserDto 新增 `status` 字段(active | banned | deleted),所有返回用户的接口均携带
+
 ## 错误码约定(节选)
 | code | 含义 |
 |---|---|

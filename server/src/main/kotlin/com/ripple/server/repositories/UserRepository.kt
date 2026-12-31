@@ -1,6 +1,7 @@
 package com.ripple.server.repositories
 
 import com.ripple.server.db.Follows
+import com.ripple.server.db.RefreshTokens
 import com.ripple.server.db.UserBlocks
 import com.ripple.server.db.Users
 import org.jetbrains.exposed.sql.Op
@@ -92,6 +93,29 @@ class UserRepository {
                 if (avatarUrl != null) it[Users.avatarUrl] = avatarUrl
                 it[Users.updatedAt] = now
             }
+        }
+    }
+
+    /** 封禁/解封:更新 status 与 ban_reason(解封时置空原因)。返回受影响行数。 */
+    fun setStatus(userId: Long, status: String, banReason: String?): Int = transaction {
+        Users.update({ Users.id eq userId }) {
+            it[Users.status] = status
+            it[Users.banReason] = banReason
+            it[Users.updatedAt] = System.currentTimeMillis()
+        }
+    }
+
+    /** 用户是否处于封禁状态(认证层每请求校验;规模化后可加 Redis 缓存)。 */
+    fun isBanned(userId: Long): Boolean =
+        transaction {
+            Users.selectAll().where { Users.id eq userId }.limit(1)
+                .firstOrNull()?.get(Users.status) == "banned"
+        }
+
+    /** 吊销某用户全部 refresh token(封禁时调用,阻止刷新续期)。 */
+    fun revokeAllRefreshTokens(userId: Long): Int = transaction {
+        RefreshTokens.update({ RefreshTokens.userId eq userId }) {
+            it[RefreshTokens.revoked] = true
         }
     }
 

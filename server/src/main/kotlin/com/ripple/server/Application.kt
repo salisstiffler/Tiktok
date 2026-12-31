@@ -27,7 +27,7 @@ fun Application.module(config: AppConfig, services: AppServices) {
     if (config.seedDemoData) SeedRunner.runIfEnabled()
 
     configureHttpPlugins()
-    configureSecurity(config)
+    configureSecurity(config, services)
     configureRouting(services)
 
     // 阶段 2:转码 Worker(随应用生命周期运行,应用停止时协程自动取消)。
