@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
@@ -43,6 +44,27 @@ class MessageRepository {
       data: {'contentType': contentType, 'content': content},
     );
     return ChatMessage.fromJson(response.data['data'] as Map<String, dynamic>);
+  }
+
+  /// 上传图片(阶段 5b):原始字节 POST 到服务端中转端点,返回可直接用于消息的相对 URL
+  /// (`/media/images/...`)。[bytes] 为图片原始字节,[contentType] 须为 image/jpeg|png|gif|webp。
+  Future<String> uploadImage(List<int> bytes, {String contentType = 'image/jpeg'}) async {
+    final response = await _client.dio.post(
+      '/media/upload-image',
+      data: Stream.fromIterable([bytes]),
+      options: Options(
+        headers: {
+          'Content-Type': contentType,
+          'Content-Length': bytes.length,
+        },
+      ),
+    );
+    final data = response.data['data'] as Map<String, dynamic>?;
+    final url = data?['url'] as String?;
+    if (url == null) {
+      throw ApiException(-1, '图片上传失败:服务端未返回 URL');
+    }
+    return url;
   }
 
   Future<void> markRead(String conversationId) async {

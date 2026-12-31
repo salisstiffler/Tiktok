@@ -62,7 +62,7 @@ published → 作者软删(删除视频接口)
 ### Conversation / Message
 `Conversation: id, type (dm), created_at` + 成员表 `conversation_members(conversation_id, user_id, last_read_at)`
 `Message: id, conversation_id, sender_id, content_type (text|image|system), content, status (sent|read), created_at`
-**实现差异**:DM 会话按成员集合幂等创建/复用(必须验证双方成员归属);图片消息预留未实装;多端同步经 WS 回显+客户端按消息 id 去重。
+**实现差异**:DM 会话按成员集合幂等创建/复用(必须验证双方成员归属);**图片消息已实装(阶段 5b)**——`POST /media/upload-image` 上传原始字节(jpeg/png/gif/webp,≤10MB)写 S3 `images/{userId}/{uuid}.{ext}` 返回相对 URL,该 URL 作为 `content` 存入 `content_type=image` 消息;媒体代理白名单放行 `images/` 前缀;客户端聊天页选图上传后经 WS/REST 发送,CachedNetworkImage 渲染,会话列表摘要显示 `[图片]`。多端同步经 WS 回显+客户端按消息 id 去重。
 
 ### Live
 `id, anchor_id, title, status (living|ended|banned), stream_key (unique,64), viewer_peak, started_at, ended_at?`

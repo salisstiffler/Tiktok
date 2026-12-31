@@ -35,7 +35,7 @@
 - `GET /videos/{id}/status` → `{status}`(客户端轮询转码结果)
 - `POST /videos/{id}/share` → 分享计数 +1
 - `DELETE /videos/{id}`(仅作者)
-- 媒体文件:`GET /media/{...}`(支持 Range;`HEAD` 单独注册,Ktor get() 不处理 HEAD)
+- 媒体文件:`GET /media/{...}`(支持 Range;`HEAD` 单独注册,Ktor get() 不处理 HEAD;key 白名单前缀 `videos/`、`uploads/`、`images/`,防路径穿越)
 - 注:**无** `GET /videos` 全局列表端点(by design,内容经 Feed 分发)
 
 ## Feed /api/v1/feed
@@ -64,12 +64,13 @@
 ## 私信 /api/v1(阶段 5)
 - `GET /conversations?limit` → 会话列表(**data 裸数组**:`{id, type, peer, lastMessage, unreadCount, updatedAt}`;新会话 `updatedAt=0` 客户端显示为空)
 - `POST /conversations` `{peerId}` → 创建/复用 DM 会话(幂等;不能与自己聊天 → 1001)
-- `GET /conversations/{id}/messages?limit&before=<messageId>` → 消息列表(**data 裸数组**)
-- `POST /conversations/{id}/messages` `{contentType, content}` → 发送(REST 兜底;实时走 WS)
+- `GET /conversations/{id}/messages?limit&before=<messageId>` → 消息列表(**data 裸数组**;`contentType` ∈ `text`|`image`)
+- `POST /conversations/{id}/messages` `{contentType, content}` → 发送(REST 兜底;实时走 WS;`contentType=image` 时 `content` 为图片相对 URL,≤4096 字符)
+- `POST /media/upload-image`(**阶段 5b**,需登录)→ 私信图片上传:请求体为图片原始字节,`Content-Type` 须为 `image/jpeg|png|gif|webp`,大小 1B–10MB(声明 `Content-Length` 与实收字节双重校验,不符 → 1001)→ 写 S3 `images/{userId}/{uuid}.{ext}` → 返回 `{url:"/media/images/..."}`;客户端拼 `apiBaseUrl` 后经 `GET /media/{...}` 代理展示
 - `POST /conversations/{id}/read` → 已读回执
 - **WebSocket**:`/api/v1/ws/chat?token=<accessToken>`(鉴权用查询参数,JWT 插件不适用于 WS 握手)
   - 连上即收:`{"type":"connected","data":{"userId":"..."}}`
-  - 客户端 → 服务端:`{"type":"send","conversationId":"...","content":"...","contentType":"text"}` 或 `{"type":"ping"}`
+  - 客户端 → 服务端:`{"type":"send","conversationId":"...","content":"...","contentType":"text"}`(图片消息 `contentType:"image"`,`content` 为上传接口返回的相对 URL;阶段 5b)或 `{"type":"ping"}`
   - 服务端 → 客户端:`{"type":"message","data":{...}}`(含多端回显,客户端按消息 id 去重)/ `{"type":"pong"}` / `{"type":"error","data":{"message":"..."}}`
   - 客户端心跳 25s;断线指数退避重连 2/5/10/20/30s
 

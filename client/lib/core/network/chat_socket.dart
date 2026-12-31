@@ -90,16 +90,25 @@ class ChatSocket {
     }
   }
 
-  /// 经 WS 发送文本消息;返回 false 表示通道不可用(调用方应回退 REST)。
-  Future<bool> sendText(String conversationId, String content) async {
+  /// 经 WS 发送消息(文本/图片);返回 false 表示通道不可用(调用方应回退 REST)。
+  Future<bool> send(String conversationId, String content, {String contentType = 'text'}) async {
     if (!_connected || _channel == null) return false;
     _channel!.sink.add(jsonEncode({
       'type': 'send',
       'conversationId': conversationId,
       'content': content,
+      'contentType': contentType,
     }));
     return true;
   }
+
+  /// 经 WS 发送文本消息;返回 false 表示通道不可用(调用方应回退 REST)。
+  Future<bool> sendText(String conversationId, String content) =>
+      send(conversationId, content);
+
+  /// 经 WS 发送图片消息(阶段 5b);[imageUrl] 为上传接口返回的相对 URL。
+  Future<bool> sendImage(String conversationId, String imageUrl) =>
+      send(conversationId, imageUrl, contentType: 'image');
 
   void _startHeartbeat() {
     _heartbeat?.cancel();

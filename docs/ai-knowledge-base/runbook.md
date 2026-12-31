@@ -53,6 +53,7 @@ docker compose up -d srs      # 或手工: docker run -d --name ripple-srs -p 19
 - 弹幕端到端脚本:`pwsh server\e2e-livechat.ps1`(注册双用户→开播→主播 WS 入房 connected+history→弹幕广播回显→空内容拒绝→心跳 ping/pong→观众入房收历史→REST 历史/发送兜底→下播 live-ended 广播;全过输出 `E2E LIVECHAT PASS`)。
 - 礼物端到端脚本:`pwsh server\e2e-gifts.ps1`(注册双用户→开播→礼物目录≥6→观众余额 0→充值 1000→送玫瑰×3→WS 广播礼物弹幕 + 余额 970 + DB 流水→余额不足/送自己/礼物下架/非 living 等错误分支→下播后拒绝;全过输出 `E2E GIFTS PASS`)。DB 流水核对:`docker exec ripple-postgres psql -U ripple -d ripple -c "select * from live_gifts order by id desc limit 5;"`。
   注意:用 PowerShell 7(pwsh)运行;Windows PowerShell 5.1 下 Invoke-WebRequest 对 m3u8 返回字节数组,脚本已兼容,但建议统一 pwsh。
+- 私信图片端到端脚本:`pwsh server\e2e-image-msg.ps1`(注册双用户→建会话→生成测试 PNG→上传 `POST /media/upload-image`→媒体代理回源字节一致→REST 发 image 消息→B 拉历史校验 contentType=image→会话列表摘要 `[图片]`→WS 实时推送→错误分支:错误 Content-Type 400/未带 token 401/声明与实际字节不符拒绝;全过输出 `E2E IMAGE-MSG PASS`)。图片存 S3 `images/` 前缀,经 `GET /media/{...}` 代理展示(白名单含 `images/`)。
 - 首个 HLS 分片约在推流后 10s 内生成;Web 直播间播放用 `.flv` 地址(低延迟),移动端用 `.m3u8`。
 
 ## 冒烟测试
