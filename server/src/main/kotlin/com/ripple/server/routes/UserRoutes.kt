@@ -21,6 +21,11 @@ fun Route.userRoutes(services: AppServices) {
         call.respond(ApiResponse.success(services.userService.profile(call.currentUserId(), null)))
     }
 
+    // 阶段 7e:数据导出(个人信息可携带权;同步 JSON,限量见 DataExportService)
+    get("/users/me/export") {
+        call.respond(ApiResponse.success(services.dataExportService.export(call.currentUserId())))
+    }
+
     patch("/users/me") {
         val request = call.receive<UpdateProfileRequest>()
         services.userService.updateProfile(call.currentUserId(), request)

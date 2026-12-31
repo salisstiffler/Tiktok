@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
@@ -50,6 +52,12 @@ class UserRepository {
       response.data['data'] as Map<String, dynamic>,
       User.fromJson,
     );
+  }
+
+  /// 数据导出(阶段 7e):返回格式化 JSON 字符串(服务端限量)。
+  Future<String> exportMyData() async {
+    final response = await _client.dio.get('/users/me/export');
+    return const JsonEncoder.withIndent('  ').convert(response.data['data']);
   }
 
   /// 拉黑对方(幂等;拉黑后对方内容对我隐藏、私信被服务端拒绝)。

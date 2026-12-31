@@ -7,6 +7,7 @@ import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/export_helper.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/auth_repository.dart';
@@ -124,6 +125,25 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     ref.read(sessionControllerProvider.notifier).afterLogout();
   }
 
+  /// 数据导出(阶段 7e):拉取个人信息 JSON,Web 直接下载,其他平台存应用目录。
+  Future<void> _exportData(User user) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(content: Text('正在导出…')));
+    try {
+      final json = await ref.read(userRepositoryProvider).exportMyData();
+      final ts = DateTime.now().toIso8601String().split('.').first.replaceAll(':', '-');
+      final filename = 'ripple-export-${user.username}-$ts.json';
+      final path = await saveExportFile(filename, json);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(path == null ? '导出已开始下载' : '已导出到:$path')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(apiErrorText(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -232,6 +252,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               onPressed: () => context.push('/blocks'),
               icon: const Icon(Icons.block, size: 18),
               label: const Text('拉黑的用户'),
+              style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            ),
+          ),
+          // 数据导出入口(阶段 7e)
+          SizedBox(
+            width: double.infinity,
+            child: TextButton.icon(
+              onPressed: () => _exportData(user),
+              icon: const Icon(Icons.download, size: 18),
+              label: const Text('导出我的数据'),
               style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
             ),
           ),
