@@ -86,6 +86,22 @@ Invoke-RestMethod -Uri 'http://localhost:18080/api/v1/admin/metrics' -Headers @{
 - 告警建议:`dependencies.database=false` 或 `dependencies.srs=false` 持续、`uploads.failed` 增长、`moderation.reportsPending` 积压即应告警;DB 异常时指标组降级为 0 但不抛错,SRS 探测 2s 超时不影响其余指标。
 - 生产必须覆盖 `ADMIN_API_KEY`(默认值为开发密钥),并在网络层限制 `/admin/*` 访问。
 
+## 压测与容量(阶段 9)
+- 压测工具:`server/tools/FeedLoadTest.java`(Java 11+ 单文件、无第三方依赖)。自注册测试账号并登录取 token,以 N 个并发线程持续请求 `GET /api/v1/feed/for-you?limit=10`,汇总吞吐量(req/s)与延迟分位数(p50/p90/p95/p99)。
+```powershell
+java server/tools/FeedLoadTest.java http://127.0.0.1:18080 <durationSec> <concurrency>
+# 例: java server/tools/FeedLoadTest.java http://127.0.0.1:18080 15 30
+```
+- 开发环境基线(单实例 + 本地 Postgres/SeaweedFS,每轮 15s):
+
+| 并发 | 吞吐(req/s) | p50 | p95 | p99 | 错误 |
+|---|---|---|---|---|---|
+| 30 | ~217 | 153ms | 240ms | 390ms | 0 |
+| 60 | ~240 | 246ms | 271ms | 324ms | 0 |
+
+- 结论:feed 瓶颈在数据库(Hikari 连接池 + 推荐查询)。吞吐在 ~240 req/s 附近趋于饱和,继续加压只抬升延迟(优雅降级,无错误)。
+- 容量建议:feed 无状态,可水平扩实例;共享瓶颈是 Postgres——调大连接池 / 只读副本 / 对 feed 结果加 Redis 缓存。上线前以生产规格硬件复测,并按 p95 设 SLO 告警(可结合 `/admin/metrics` 与依赖健康)。
+
 ## 常见故障
 | 症状 | 排查 |
 |---|---|
