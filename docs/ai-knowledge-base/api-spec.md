@@ -49,6 +49,7 @@
 - `GET /feed/for-you?cursor&limit` → 推荐流(需登录;**阶段 8c 个性化**:有行为数据走 CF 推荐,游标格式 `v:{videoId}`;冷启动/无事件回退热度流,游标 `likes:{id}`;客户端透传游标无需区分)
 - `GET /feed/trending?limit` → 热门榜(公开,无需登录)
 - `POST /feed/events` body `{events: [{videoId, type: "view"|"finish", progress?, dwellMs?}]}`(1-20 条,需登录)→ `{accepted}`(**阶段 8c 埋点**;按 用户+视频+类型 幂等;非法 type/不存在视频/进度越界静默跳过不计入 accepted;like/comment/favorite/follow/share 由服务端在对应接口自动写入,客户端不要重复上报)
+- `POST /metrics/client` body `{events: [{type: "first_frame"|"cold_start"|"stall"|"app_launch", value: <ms>, videoId?, ts?}]}`(1-50 条,需登录)→ `{accepted}`(**阶段 8 · L166 APM 上报**;客户端批量上报体验时延样本;类型白名单/值 0..600000ms 校验,非法单条跳过不计入 accepted,空批次或超量 400;样本进内存收集器,聚合分位数经 `GET /admin/metrics` 的 `clientPerformance` 组暴露)
 
 ## 互动 /api/v1/interactions
 - `POST /videos/{id}/like` / `DELETE`(幂等,返回最新计数)
@@ -135,7 +136,7 @@
 - `POST /admin/users/{id}/unban` → `{userId, status: "active"}`;清空封禁原因
 - 用户不存在 1004/404;对已删除用户封禁 1005/409
 - UserDto 新增 `status` 字段(active | banned | deleted),所有返回用户的接口均携带
-- `GET /admin/metrics`(阶段 9)→ 运维指标快照,供监控面板/告警轮询。返回:`timestamp`、`uptimeSeconds`,以及分组计数 `users`(total/active/banned/newLast7Days/teenModeEnabled)、`videos`(total/published/newLast24h/assetsReady)、`uploads`(total/pending/uploaded/failed)、`interactions`(likes/comments/favorites/feedEvents)、`social`(follows/conversations/messages)、`live`(totalLives/livingNow/liveMessages/srsReachable)、`monetization`(giftsSent/coinVolume)、`moderation`(reports/reportsPending)、`dependencies`(database/srs 健康布尔)。计数为 PostgreSQL 实时聚合;DB 异常时对应组降级为 0 且 `dependencies.database=false`;SRS 探测 2s 超时降级 `srsReachable=false`,不影响其余指标。
+- `GET /admin/metrics`(阶段 9)→ 运维指标快照,供监控面板/告警轮询。返回:`timestamp`、`uptimeSeconds`,以及分组计数 `users`(total/active/banned/newLast7Days/teenModeEnabled)、`videos`(total/published/newLast24h/assetsReady)、`uploads`(total/pending/uploaded/failed)、`interactions`(likes/comments/favorites/feedEvents)、`social`(follows/conversations/messages)、`live`(totalLives/livingNow/liveMessages/srsReachable)、`monetization`(giftsSent/coinVolume)、`moderation`(reports/reportsPending)、`dependencies`(database/srs 健康布尔)、`clientPerformance`(阶段 8 · L166:客户端体验指标聚合,按指标类型分组,每组 `{count,p50,p95,p99,min,max,avg}`(ms);样本来自 `POST /metrics/client` 上报,内存态、每类最近 1000 个,无样本时该组缺省)。计数为 PostgreSQL 实时聚合;DB 异常时对应组降级为 0 且 `dependencies.database=false`;SRS 探测 2s 超时降级 `srsReachable=false`,不影响其余指标。
 
 ## 错误码约定(节选)
 | code | 含义 |

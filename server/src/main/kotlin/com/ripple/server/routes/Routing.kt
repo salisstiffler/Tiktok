@@ -77,6 +77,7 @@ fun Application.configureRouting(services: AppServices) {
                 notificationRoutes(services) // 阶段 7:通知
                 deviceRoutes(services)       // 阶段 8b:推送设备
                 eventRoutes(services)        // 阶段 8c:行为埋点
+                clientMetricsRoutes(services) // 阶段 8 · L166:客户端体验指标上报(APM)
             }
         }
 

@@ -37,6 +37,8 @@ data class MetricsSnapshot(
     val monetization: MonetizationMetrics,
     val moderation: ModerationMetrics,
     val dependencies: DependencyHealth,
+    /** 阶段 8 · L166:客户端体验指标(首帧/冷启动时延分位数);无样本时为空 map。 */
+    val clientPerformance: Map<String, MetricSummary>,
 )
 
 @Serializable
@@ -106,7 +108,10 @@ data class DependencyHealth(
 )
 
 /** 指标采集:单次快照聚合(实时 COUNT/SUM),DB 失败时降级为 0 并标记 database=false。 */
-class MetricsService(private val srsClient: SrsClient) {
+class MetricsService(
+    private val srsClient: SrsClient,
+    private val clientMetrics: ClientMetricsCollector = ClientMetricsCollector(),
+) {
 
     private val startupMs = System.currentTimeMillis()
     private val dayMs = 86_400_000L
@@ -183,6 +188,7 @@ class MetricsService(private val srsClient: SrsClient) {
             monetization = MonetizationMetrics(giftsSent, coinVolume),
             moderation = ModerationMetrics(reports, reportsPending),
             dependencies = DependencyHealth(dbOk, srsOk),
+            clientPerformance = clientMetrics.summary(),
         )
     }
 }

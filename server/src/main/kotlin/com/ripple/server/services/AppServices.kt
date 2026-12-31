@@ -86,7 +86,9 @@ class AppServices(config: AppConfig) {
     val giftService = GiftService(giftRepository, liveRepository, userRepository, liveChatGateway)
 
     // 阶段 9:运维指标采集(管理端 /admin/metrics;依赖 srsClient 做流媒体健康探测)
-    val metricsService = MetricsService(srsClient)
+    // 阶段 8 · L166:客户端体验指标收集器(上报端点写入,快照经 clientPerformance 组暴露)
+    val clientMetricsCollector = ClientMetricsCollector()
+    val metricsService = MetricsService(srsClient, clientMetricsCollector)
 
     // 阶段 9:电商/广告框架(预留;只读商品目录 + 广告位投放)
     val commerceRepository = com.ripple.server.repositories.CommerceRepository()
