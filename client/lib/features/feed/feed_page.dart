@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../core/apm/apm.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
@@ -276,6 +277,7 @@ class _VideoCardState extends State<_VideoCard> {
     }
     setState(() => _loadFailed = false);
     final controller = VideoPlayerController.networkUrl(Uri.parse(url));
+    final stopwatch = Stopwatch()..start(); // APM:首帧计时(拉流 + 解码就绪)
     try {
       await controller.initialize();
       if (!mounted) {
@@ -286,6 +288,8 @@ class _VideoCardState extends State<_VideoCard> {
       await controller.play();
       setState(() => _controller = controller);
       _watchStart = DateTime.now();
+      stopwatch.stop();
+      Apm.markFirstFrame(widget.item.id, stopwatch.elapsedMilliseconds); // APM 首帧时延
       // 每 2s 采样一次最大播放进度(用于判定 view/finish)。
       _trackTimer = Timer.periodic(const Duration(seconds: 2), (_) {
         final c = _controller;

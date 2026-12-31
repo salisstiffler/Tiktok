@@ -38,6 +38,9 @@ ppx/
 | [docs/01-architecture.md](docs/01-architecture.md) | 总体架构设计(客户端/服务端/数据/媒体管线/推荐/扩展性) |
 | [docs/02-development-guide.md](docs/02-development-guide.md) | 开发指南(环境、规范、分支、测试、发布) |
 | [docs/03-roadmap.md](docs/03-roadmap.md) | 分阶段实施路线图与功能清单 |
+| [docs/04-deployment.md](docs/04-deployment.md) | 部署与多区域架构(拓扑/DR/容量/SLO) |
+| [docs/05-commerce-ads.md](docs/05-commerce-ads.md) | 电商/广告框架设计与演进路线 |
+| [docs/06-apm.md](docs/06-apm.md) | 性能指标与 APM 埋点(冷启动/首帧) |
 | [docs/ai-knowledge-base/](docs/ai-knowledge-base/) | AI 知识库索引 |
 
 ## 快速开始

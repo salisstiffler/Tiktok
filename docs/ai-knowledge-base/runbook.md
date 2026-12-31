@@ -85,6 +85,7 @@ Invoke-RestMethod -Uri 'http://localhost:18080/api/v1/admin/metrics' -Headers @{
 ```
 - 告警建议:`dependencies.database=false` 或 `dependencies.srs=false` 持续、`uploads.failed` 增长、`moderation.reportsPending` 积压即应告警;DB 异常时指标组降级为 0 但不抛错,SRS 探测 2s 超时不影响其余指标。
 - 生产必须覆盖 `ADMIN_API_KEY`(默认值为开发密钥),并在网络层限制 `/admin/*` 访问。
+- 客户端体验指标(APM):`core/apm/apm.dart` 采集「冷启动→首帧」与逐视频首帧时延,`[APM]` 前缀输出到控制台(Web 即浏览器 console);指标定义、日志查看与真机 profiling 路线见 `docs/06-apm.md`。
 
 ## 压测与容量(阶段 9)
 - 压测工具:`server/tools/FeedLoadTest.java`(Java 11+ 单文件、无第三方依赖)。自注册测试账号并登录取 token,以 N 个并发线程持续请求 `GET /api/v1/feed/for-you?limit=10`,汇总吞吐量(req/s)与延迟分位数(p50/p90/p95/p99)。
