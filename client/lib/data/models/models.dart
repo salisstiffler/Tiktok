@@ -115,6 +115,14 @@ class VideoItem {
   final bool isLiked;
   final bool isFavorited;
 
+  /// 首选播放资产:优先 720p,无则取第一档(阶段 8c 多码率)。
+  VideoAsset get preferredAsset => assets.isEmpty
+      ? const VideoAsset(variant: '', playlistUrl: '')
+      : assets.firstWhere(
+          (a) => a.variant == '720p',
+          orElse: () => assets.first,
+        );
+
   VideoItem copyWith({
     bool? isLiked,
     bool? isFavorited,

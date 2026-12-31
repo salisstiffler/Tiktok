@@ -20,10 +20,10 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 转码 Worker(阶段 2):轮询 status=processing 的视频 → 下载源文件 → FFmpeg 转码 720p MP4 + 提取封面
- * → 上传 S3 → 写入 video_assets(ready=true)→ 视频置 published。
+ * 转码 Worker(阶段 2;阶段 8c 起多码率):轮询 status=processing 的视频 → 下载源文件 →
+ * 探测分辨率 → 按源高度规划码率档(1080p/720p/480p,不放大小源;极小源出单档)→
+ * FFmpeg 逐档转码 MP4 + 提取封面 → 上传 S3 → 写入 video_assets(ready=true)→ 视频置 published。
  *
- * 当前为单码率 MP4(video_player 在 Web/Android 均可直接播放);HLS 多码率自适应留待后续接入自适应播放器。
  * 生产环境应独立部署为转码微服务(见架构文档 §3.5),此处内嵌便于开发/演示。
  */
 class TranscodeWorker(
@@ -33,6 +33,9 @@ class TranscodeWorker(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val processing = ConcurrentHashMap.newKeySet<Long>()
+
+    /** 一档输出规格。 */
+    private data class VariantSpec(val name: String, val height: Int, val bitrateKbps: Int)
 
     fun start(scope: CoroutineScope) {
         if (!config.transcodeEnabled) {
@@ -89,24 +92,30 @@ class TranscodeWorker(
                 sourceFile.outputStream().use { output -> input.copyTo(output) }
             }
 
-            // 2. 探测真实时长(ffprobe)。
+            // 2. 探测真实时长与分辨率(ffprobe)。
             val durationMs = probeDurationMs(sourceFile)
+            val (srcW, srcH) = probeSize(sourceFile)
 
-            // 3. 转码 720p MP4(H.264 + AAC,faststart 便于流式播放)。
-            val outputFile = File(tempDir, "720p.mp4")
-            runFfmpeg(
-                listOf(
-                    config.ffmpegPath, "-i", sourceFile.absolutePath,
-                    "-vf", "scale=1280:720",
-                    "-c:v", "libx264", "-preset", "veryfast", "-b:v", "2500k",
-                    "-c:a", "aac", "-b:a", "128k",
-                    "-movflags", "+faststart", "-y", outputFile.absolutePath,
+            // 3. 多码率:按源高度规划档位(不放大小源;极小源出单档)。
+            val variants = planVariants(srcH)
+            log.info("Video $videoId source=${srcW}x$srcH -> variants=${variants.map { it.name }}")
+            val uploaded = mutableListOf<Triple<VariantSpec, String, Int>>() // spec, assetKey, width
+            for (v in variants) {
+                val outputFile = File(tempDir, "${v.name}.mp4")
+                runFfmpeg(
+                    listOf(
+                        config.ffmpegPath, "-i", sourceFile.absolutePath,
+                        "-vf", "scale=-2:${v.height}",
+                        "-c:v", "libx264", "-preset", "veryfast", "-b:v", "${v.bitrateKbps}k",
+                        "-c:a", "aac", "-b:a", "128k",
+                        "-movflags", "+faststart", "-y", outputFile.absolutePath,
+                    )
                 )
-            )
-
-            // 4. 上传 MP4 到 S3。
-            val assetKey = "videos/$videoId/720p.mp4"
-            s3.putObject(assetKey, outputFile.readBytes(), "video/mp4")
+                val assetKey = "videos/$videoId/${v.name}.mp4"
+                s3.putObject(assetKey, outputFile.readBytes(), "video/mp4")
+                val w = if (srcH > 0) ((srcW.toDouble() * v.height / srcH).toInt() / 2) * 2 else 0
+                uploaded.add(Triple(v, assetKey, w))
+            }
 
             // 5. 提取封面(第 1 秒一帧);失败不阻塞发布。
             val coverFile = File(tempDir, "cover.jpg")
@@ -123,20 +132,22 @@ class TranscodeWorker(
                 s3.putObject(coverKey, coverFile.readBytes(), "image/jpeg")
             }
 
-            // 6. 写入资产(清理旧资产后插入,ready=true)。
+            // 6. 写入资产(清理旧资产后逐档插入,ready=true)。
             transaction {
                 VideoAssets.deleteWhere {
                     Op.build { VideoAssets.videoId eq videoId }
                 }
-                VideoAssets.insert {
-                    it[VideoAssets.videoId] = videoId
-                    it[VideoAssets.variant] = "720p"
-                    it[VideoAssets.playlistUrl] = "/media/$assetKey"
-                    it[VideoAssets.bitrateKbps] = 2500
-                    it[VideoAssets.codec] = "h264"
-                    it[VideoAssets.width] = 1280
-                    it[VideoAssets.height] = 720
-                    it[VideoAssets.ready] = true
+                for ((spec, key, width) in uploaded) {
+                    VideoAssets.insert {
+                        it[VideoAssets.videoId] = videoId
+                        it[VideoAssets.variant] = spec.name
+                        it[VideoAssets.playlistUrl] = "/media/$key"
+                        it[VideoAssets.bitrateKbps] = spec.bitrateKbps
+                        it[VideoAssets.codec] = "h264"
+                        it[VideoAssets.width] = width
+                        it[VideoAssets.height] = spec.height
+                        it[VideoAssets.ready] = true
+                    }
                 }
             }
 
@@ -161,6 +172,38 @@ class TranscodeWorker(
         val output = process.inputStream.bufferedReader().readText()
         val code = process.waitFor()
         if (code != 0) throw RuntimeException("ffmpeg failed (exit=$code): ${output.takeLast(500)}")
+    }
+
+    /**
+     * 按源高度规划输出档位:取不超过源高度的标准档(1080p/720p/480p,10% 容差避免奇数尺寸误杀);
+     * 若源极小(无标准档可放),出一档与源同高(取偶数,≥240)。
+     */
+    private fun planVariants(srcH: Int): List<VariantSpec> {
+        val targets = listOf(
+            VariantSpec("1080p", 1080, 4500),
+            VariantSpec("720p", 720, 2500),
+            VariantSpec("480p", 480, 1200),
+        ).filter { it.height <= srcH * 1.1 }
+        if (targets.isNotEmpty()) return targets
+        val h = maxOf(((srcH / 2) * 2), 240)
+        return listOf(VariantSpec("${h}p", h, 1000))
+    }
+
+    /** 用 ffprobe 解析宽高(探测失败回退 0x0,此时按单档 480p 处理避免除零)。 */
+    private fun probeSize(file: File): Pair<Int, Int> = try {
+        val process = ProcessBuilder(
+            config.ffprobePath, "-v", "error",
+            "-select_streams", "v:0",
+            "-show_entries", "stream=width,height",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            file.absolutePath,
+        ).redirectErrorStream(true).start()
+        val lines = process.inputStream.bufferedReader().readLines().mapNotNull { it.trim().toIntOrNull() }
+        process.waitFor()
+        if (lines.size >= 2) lines[0] to lines[1] else 0 to 0
+    } catch (e: Exception) {
+        log.warn("ffprobe size failed for ${file.name}: ${e.message}")
+        0 to 0
     }
 
     /** 用 ffprobe 解析媒体时长(毫秒);解析失败回退 0。 */

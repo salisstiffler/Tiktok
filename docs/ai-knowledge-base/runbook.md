@@ -59,6 +59,7 @@ docker compose up -d srs      # 或手工: docker run -d --name ripple-srs -p 19
 - 账号封禁端到端脚本(阶段 7d):`pwsh server\e2e-admin.ps1`(注册 A/B→管理端点无 key/错 key 403→管理员封禁 B→B 存量 token 403 + 登录 403 + 刷新 401→封禁不存在用户 404→解封后恢复登录 status=active;全过输出 `E2E ADMIN PASS`)。管理密钥取 `ADMIN_API_KEY` 环境变量,未设时用开发默认值 `ripple-admin-dev-key`(生产必须覆盖)。
 - 数据导出端到端脚本(阶段 7e):`pwsh server\e2e-export.ps1`(注册 A/B→A 关注 B + 注册推送设备→未认证导出 401→A 导出断言 profile/counts/following 含 B/devices/全章节齐全→B 导出独立且 followers≥1;全过输出 `E2E EXPORT PASS`)。
 - 青少年模式端到端脚本(阶段 7f):`pwsh server\e2e-teen.ps1`(注册 A/B→B 开播+充值对照→错 PIN 开启 400→A 开启(PIN 1234)→开播 403→送礼 400→发私信 403→错 PIN 关闭 400→正确 PIN 关闭→开播/送礼/私信全部恢复;全过输出 `E2E TEEN PASS`)。PIN 只存 SHA-256 哈希,明文不落库。
+- 多码率转码端到端脚本(阶段 8c):`pwsh server\e2e-multibitrate.ps1`(生成 1280x720 测试片段→上传→轮询转码→断言资产含 720p+480p 两档且无 1080p(不放大小源)→ffprobe 校验两档分辨率;全过输出 `E2E MULTIBITRATE PASS`)。Worker 按源高度规划 1080p/720p/480p 档,极小源出同高单档(如 360p 源 → 单档 360p)。
 - FCM 推送端到端脚本(阶段 8b):`pwsh server\e2e-fcm.ps1`(注册 A/B→B 注册 android+web 设备→A 关注 B 触发通知→断言 mock 收到 JWT 令牌交换与 `messages:send`(仅 android 令牌,web 不发)→B 通知落库;全过输出 `E2E FCM PASS`)。
   前置:先起 `pwsh server\mock-fcm.ps1`(HttpListener 127.0.0.1:19099,请求记 `.tmp\fcm-mock.log`),
   生成临时服务账号 JSON(RSA 2048 + `ExportPkcs8PrivateKeyPem` 写 `.tmp\fcm-sa.json`),

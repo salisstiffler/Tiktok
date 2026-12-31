@@ -312,11 +312,7 @@ class _VideoCardState extends State<_VideoCard> {
 
   static String? _playbackUrl(VideoItem item) {
     if (item.assets.isEmpty) return null;
-    final asset = item.assets.firstWhere(
-      (a) => a.variant == '720p',
-      orElse: () => item.assets.first,
-    );
-    var url = asset.playlistUrl;
+    var url = item.preferredAsset.playlistUrl;
     if (url.isEmpty) return null;
     if (!url.startsWith('http')) {
       url = '${AppConfig.apiBaseUrl}$url';

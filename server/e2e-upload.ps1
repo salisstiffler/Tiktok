@@ -59,13 +59,14 @@ if ($status -ne "published") { Write-Host "FAIL: not published"; exit 1 }
 $detail = Invoke-RestMethod -Uri "$base/videos/$videoId" -Headers $h
 Write-Host "[6] detail: $($detail | ConvertTo-Json -Depth 6 -Compress)"
 
-# 7. Range 请求(拖拽场景)
-$r = Invoke-WebRequest -Uri "http://127.0.0.1:18080/media/videos/$videoId/720p.mp4" -Headers @{ Range = "bytes=0-1023" } -Method Get
+# 7. Range 请求(拖拽场景;资产 URL 从详情动态取,兼容多码率档位命名)
+$assetPath = $detail.data.assets[0].playlistUrl
+$r = Invoke-WebRequest -Uri "http://127.0.0.1:18080$assetPath" -Headers @{ Range = "bytes=0-1023" } -Method Get
 Write-Host "[7] range: status=$($r.StatusCode) content-range=$($r.Headers['Content-Range']) bytes=$($r.RawContentLength)"
 
 # 8. 完整下载 + ffprobe 验证
 $out = "E:\ppx\server\downloaded-$videoId.mp4"
-Invoke-WebRequest -Uri "http://127.0.0.1:18080/media/videos/$videoId/720p.mp4" -OutFile $out
+Invoke-WebRequest -Uri "http://127.0.0.1:18080$assetPath" -OutFile $out
 Write-Host "[8] downloaded: $((Get-Item $out).Length) bytes"
 ffprobe -v error -show_entries format=duration -show_entries stream=codec_name,width,height -of default=noprint_wrappers=1 $out
 

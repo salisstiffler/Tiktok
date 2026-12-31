@@ -47,7 +47,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     try {
       final response = await ApiClient.instance.dio.get('/videos/${widget.videoId}');
       final video = VideoItem.fromJson(response.data['data'] as Map<String, dynamic>);
-      var url = video.assets.isNotEmpty ? video.assets.first.playlistUrl : '';
+      var url = video.assets.isNotEmpty ? video.preferredAsset.playlistUrl : '';
       if (url.isNotEmpty && url.startsWith('/')) url = '${AppConfig.apiBaseUrl}$url';
       if (!mounted) return;
       setState(() {
