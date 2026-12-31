@@ -77,7 +77,9 @@ class AppServices(config: AppConfig) {
     // 阶段 6d:弹幕持久化(网关广播前先落库,历史回放读库)
     val liveMessageRepository = com.ripple.server.repositories.LiveMessageRepository()
     val liveChatGateway = LiveChatGateway(liveMessageRepository)
-    val liveService = LiveService(liveRepository, userRepository, srsClient, config, liveChatGateway)
+    // 阶段 8d:直播回放(开播即后台拉流录制,流断开后上传 S3 并写回 replay_url)
+    val replayRecorder = ReplayRecorder(config, srsClient, s3Storage, liveRepository)
+    val liveService = LiveService(liveRepository, userRepository, srsClient, config, liveChatGateway, replayRecorder)
 
     // 阶段 6c:礼物与钱包(目录/充值/发送;礼物弹幕复用弹幕网关广播)
     val giftRepository = com.ripple.server.repositories.GiftRepository()

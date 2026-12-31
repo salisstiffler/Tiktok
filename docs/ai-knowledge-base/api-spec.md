@@ -90,6 +90,7 @@
 - `GET /live/{id}?refresh=1` → 同上但**不增加观看计数**(客户端 5s 轮询专用,避免虚增人数)
 - `POST /live/{id}/events` `{type: "like"|"gift", count?}` → 返回最新 `{viewers, likeCount}`
 - `POST /live/{id}/end`(仅主播;结束后广场不再展示;同时关闭弹幕房间并广播 live-ended)
+- 直播回放(阶段 8d):下播后服务端 `ReplayRecorder` 后台录制(以 SRS 流列表判活 → ffmpeg 拉 HTTP-FLV 录 FLV → 无损转封装 MP4(+faststart)→ 上传 S3 `replays/{liveId}.mp4`),完成后写回 `LiveDto.replayUrl`(相对路径 `/media/replays/{liveId}.mp4`;录制中/空直播 <100KB 为 `null`)。`GET /live/{id}` 与 `?refresh=1` 均返回该字段;客户端直播间下播后轮询等待,生成即自动切换回放播放。媒体分发白名单含 `replays/` 前缀
 - `GET /live/{id}/messages?limit` → 弹幕历史(阶段 6d 起读库 `live_messages`,下播后仍可查,limit 上限 200,按时间正序)
 - `POST /live/{id}/messages` `{content}` → 发送弹幕(REST 兜底,WS 不可用时使用;内容 1–200 字、同房间同用户 500ms 限速;成功即向全房间广播)
 - **WebSocket** `/api/v1/ws/live?token=<accessToken>&liveId=<id>`(实时弹幕通道,阶段 6b):

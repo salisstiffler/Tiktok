@@ -27,6 +27,7 @@ class LiveService(
     private val srs: SrsClient,
     private val config: AppConfig,
     private val chatGateway: LiveChatGateway,
+    private val replayRecorder: ReplayRecorder,
 ) {
     /** 直播间在线人数(内存,开发模式)。 */
     private val viewers = ConcurrentHashMap<Long, AtomicLong>()
@@ -37,6 +38,8 @@ class LiveService(
         require(request.title.trim().length in 1..128) { "title must be 1-128 characters" }
         val row = lives.create(anchorId, request.title)
         viewers[row.id] = AtomicLong(1) // 主播自己
+        // 阶段 8d:开播即后台录制(拉 SRS FLV),流断开后自动生成回放
+        replayRecorder.record(row.id, row.streamKey)
         return row.toDto(anchor = anchorId, includeStream = true, streaming = false)
     }
 
@@ -173,6 +176,7 @@ class LiveService(
             rtmpUrl = if (includeStream) "rtmp://${config.srsRtmpHost}/live/$streamKey" else null,
             playUrl = if (status == "living") "http://${config.srsHttpHost}/live/$streamKey.m3u8" else null,
             streaming = streaming,
+            replayUrl = replayUrl,
             startedAt = startedAt,
             endedAt = endedAt,
         )

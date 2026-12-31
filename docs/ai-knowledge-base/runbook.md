@@ -60,6 +60,7 @@ docker compose up -d srs      # 或手工: docker run -d --name ripple-srs -p 19
 - 数据导出端到端脚本(阶段 7e):`pwsh server\e2e-export.ps1`(注册 A/B→A 关注 B + 注册推送设备→未认证导出 401→A 导出断言 profile/counts/following 含 B/devices/全章节齐全→B 导出独立且 followers≥1;全过输出 `E2E EXPORT PASS`)。
 - 青少年模式端到端脚本(阶段 7f):`pwsh server\e2e-teen.ps1`(注册 A/B→B 开播+充值对照→错 PIN 开启 400→A 开启(PIN 1234)→开播 403→送礼 400→发私信 403→错 PIN 关闭 400→正确 PIN 关闭→开播/送礼/私信全部恢复;全过输出 `E2E TEEN PASS`)。PIN 只存 SHA-256 哈希,明文不落库。
 - 多码率转码端到端脚本(阶段 8c):`pwsh server\e2e-multibitrate.ps1`(生成 1280x720 测试片段→上传→轮询转码→断言资产含 720p+480p 两档且无 1080p(不放大小源)→ffprobe 校验两档分辨率;全过输出 `E2E MULTIBITRATE PASS`)。Worker 按源高度规划 1080p/720p/480p 档,极小源出同高单档(如 360p 源 → 单档 360p)。
+- 直播回放端到端脚本(阶段 8d):`pwsh server\e2e-replay.ps1`(注册→开播→ffmpeg 推流 8s(`-stream_loop 1` 循环 test-clip.mp4)→停推+下播→轮询 `GET /live/{id}` 等 `replayUrl` 回写(30×2s)→下载回放 ffprobe 校验时长≥3s;全过输出 `E2E REPLAY PASS`)。服务端 `ReplayRecorder` 开播即后台录制:以 SRS 流列表判活(避免连上空流)→ffmpeg 录 FLV(**输出重定向到文件**,走未消费管道会因日志写满阻塞致 0 字节)→看门狗检流断开→无损转封装 MP4(+faststart)→上传 S3 `replays/{liveId}.mp4`→写回 `lives.replay_url`;文件 <100KB 视为空直播不上传。客户端直播间下播后轮询等回放,生成即自动播放。
 - FCM 推送端到端脚本(阶段 8b):`pwsh server\e2e-fcm.ps1`(注册 A/B→B 注册 android+web 设备→A 关注 B 触发通知→断言 mock 收到 JWT 令牌交换与 `messages:send`(仅 android 令牌,web 不发)→B 通知落库;全过输出 `E2E FCM PASS`)。
   前置:先起 `pwsh server\mock-fcm.ps1`(HttpListener 127.0.0.1:19099,请求记 `.tmp\fcm-mock.log`),
   生成临时服务账号 JSON(RSA 2048 + `ExportPkcs8PrivateKeyPem` 写 `.tmp\fcm-sa.json`),

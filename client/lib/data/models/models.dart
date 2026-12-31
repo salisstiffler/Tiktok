@@ -350,6 +350,7 @@ class LiveRoom {
     this.streamKey,
     this.rtmpUrl,
     this.playUrl,
+    this.replayUrl,
     this.streaming = false,
     required this.startedAt,
     this.endedAt,
@@ -364,6 +365,9 @@ class LiveRoom {
   final String? streamKey;
   final String? rtmpUrl;
   final String? playUrl;
+
+  /// 回放地址(阶段 8d):下播后服务端录制上传 S3 生成,形如 /media/replays/{id}.mp4。
+  final String? replayUrl;
 
   /// SRS 是否检测到该流正在推流(阶段 9;false 时客户端显示「未推流」占位)。
   final bool streaming;
@@ -380,6 +384,7 @@ class LiveRoom {
         streamKey: json['streamKey'] as String?,
         rtmpUrl: json['rtmpUrl'] as String?,
         playUrl: json['playUrl'] as String?,
+        replayUrl: json['replayUrl'] as String?,
         streaming: json['streaming'] as bool? ?? false,
         startedAt: (json['startedAt'] as num?)?.toInt() ?? 0,
         endedAt: (json['endedAt'] as num?)?.toInt(),

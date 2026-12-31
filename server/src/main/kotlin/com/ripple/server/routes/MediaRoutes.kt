@@ -31,7 +31,7 @@ fun Route.mediaRoutes(services: AppServices) {
             .substringBefore('?')
             .trimStart('/')
             .takeIf { it.isNotBlank() }
-            ?.takeIf { it.startsWith("videos/") || it.startsWith("uploads/") || it.startsWith("images/") } // 防路径穿越
+            ?.takeIf { it.startsWith("videos/") || it.startsWith("uploads/") || it.startsWith("images/") || it.startsWith("replays/") } // 防路径穿越
             ?: throw BadRequestException("invalid media key")
 
     // HEAD:仅回元数据(播放器预检);Ktor 的 get() 路由不自动处理 HEAD。

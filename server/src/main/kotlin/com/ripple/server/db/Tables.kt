@@ -163,6 +163,8 @@ object Lives : Table("lives") {
     val viewerPeak = integer("viewer_peak")
     val startedAt = long("started_at")
     val endedAt = long("ended_at").nullable()
+    /** 阶段 8d:直播回放 URL(S3 媒体代理路径;未生成时为 null)。 */
+    val replayUrl = varchar("replay_url", 512).nullable()
     override val primaryKey = PrimaryKey(id)
 }
 

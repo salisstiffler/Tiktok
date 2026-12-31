@@ -20,6 +20,8 @@ data class LiveRow(
     val viewerPeak: Int,
     val startedAt: Long,
     val endedAt: Long?,
+    /** 阶段 8d:直播回放 URL(未生成时为 null)。 */
+    val replayUrl: String? = null,
 )
 
 fun ResultRow.toLiveRow(): LiveRow = LiveRow(
@@ -31,6 +33,7 @@ fun ResultRow.toLiveRow(): LiveRow = LiveRow(
     viewerPeak = this[Lives.viewerPeak],
     startedAt = this[Lives.startedAt],
     endedAt = this[Lives.endedAt],
+    replayUrl = this[Lives.replayUrl],
 )
 
 /**
@@ -72,6 +75,11 @@ class LiveRepository {
             it[Lives.status] = "ended"
             it[Lives.endedAt] = System.currentTimeMillis()
         }
+    }
+
+    /** 阶段 8d:回放生成完毕后写入 URL。 */
+    fun updateReplayUrl(id: Long, url: String) = transaction {
+        Lives.update({ Lives.id eq id }) { it[Lives.replayUrl] = url }
     }
 
     /** 在线人数峰值更新(读-比-写,开发模式足够;生产用 Redis 计数,见 LiveService)。 */

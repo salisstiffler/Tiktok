@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:video_player/video_player.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/live_chat_socket.dart';
 import '../../core/theme/app_theme.dart';
@@ -295,6 +297,11 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
   bool _likeBusy = false;
   Timer? _pollTimer;
 
+  // ---- 回放(阶段 8d)----
+  /// 下播后等待回放生成的轮询计数(服务端录制+转封装+上传需数秒)。
+  int _replayPolls = 0;
+  static const _maxReplayPolls = 45; // 45 × 5s ≈ 225s 上限,超时放弃
+
   // ---- 弹幕(阶段 6b)----
   final List<LiveChatMessage> _chats = [];
   final Set<String> _chatIds = {};
@@ -410,7 +417,14 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
   }
 
   Future<void> _refresh() async {
-    if (_room.status != 'living') {
+    final living = _room.status == 'living';
+    // 阶段 8d:下播后继续轮询,等服务端生成回放(replayUrl 出现即停);超时则放弃。
+    final awaitingReplay = !living && _room.status == 'ended' && _room.replayUrl == null;
+    if (!living && !awaitingReplay) {
+      _pollTimer?.cancel();
+      return;
+    }
+    if (awaitingReplay && ++_replayPolls > _maxReplayPolls) {
       _pollTimer?.cancel();
       return;
     }
@@ -421,7 +435,8 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
         _room = room;
         _viewers = viewers;
       });
-      if (room.status != 'living') _pollTimer?.cancel();
+      // 下播且回放已生成(或本就在直播中且未结束)时的停止条件见上;此处仅处理「拿到回放即停」。
+      if (room.status != 'living' && room.replayUrl != null) _pollTimer?.cancel();
     } catch (_) {}
   }
 
@@ -536,9 +551,12 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
       ),
       body: Stack(
         children: [
-          // 直播画面:已推流 → 播放器(FLV/HLS);未推流 → 占位提示
+          // 直播画面:已推流 → 播放器(FLV/HLS);已结束且有回放 → 回放播放器;否则占位提示
           if (room.streaming)
             LivePlayer(flvUrl: flvUrl, hlsUrl: room.playUrl)
+          else if (room.status == 'ended' && room.replayUrl != null)
+            // 回放(阶段 8d):下播后服务端录制生成,自动切换播放
+            _ReplayPlayer(replayUrl: room.replayUrl!)
           else
             Center(
               child: Column(
@@ -559,6 +577,14 @@ class _LiveRoomViewState extends ConsumerState<_LiveRoomView> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white38, height: 1.8),
                   ),
+                  // 阶段 8d:回放生成中提示(仅在仍在轮询等待时显示)
+                  if (room.status == 'ended' && _replayPolls <= _maxReplayPolls) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      '回放生成中,稍后自动播放…',
+                      style: TextStyle(color: Colors.white24, fontSize: 12),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1042,6 +1068,140 @@ class _GiftPanelState extends State<_GiftPanel> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 直播回放播放器(阶段 8d):播放下播后服务端录制生成的 MP4。
+///
+/// 复用 video_player(与主视频详情页一致,跨平台含 Web),默认循环播放;
+/// [replayUrl] 为相对路径(/media/replays/{id}.mp4),播放时拼 [AppConfig.apiBaseUrl]。
+class _ReplayPlayer extends StatefulWidget {
+  const _ReplayPlayer({required this.replayUrl});
+
+  final String replayUrl;
+
+  @override
+  State<_ReplayPlayer> createState() => _ReplayPlayerState();
+}
+
+class _ReplayPlayerState extends State<_ReplayPlayer> {
+  VideoPlayerController? _controller;
+  bool _initializing = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    var url = widget.replayUrl;
+    if (url.startsWith('/')) url = '${AppConfig.apiBaseUrl}$url';
+    try {
+      final controller = VideoPlayerController.networkUrl(Uri.parse(url));
+      await controller.initialize();
+      await controller.setVolume(1.0);
+      await controller.setLooping(true); // 回放循环播放
+      await controller.play();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _controller = controller;
+        _initializing = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _initializing = false;
+        _error = '回放加载失败';
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_initializing) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 12),
+            Text('回放加载中…', style: TextStyle(color: Colors.white54)),
+          ],
+        ),
+      );
+    }
+    if (_error != null || _controller == null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.replay_circle_filled_outlined, size: 64, color: Colors.white24),
+            const SizedBox(height: 12),
+            Text(_error ?? '无法播放', style: const TextStyle(color: Colors.white54)),
+          ],
+        ),
+      );
+    }
+    final controller = _controller!;
+    final ratio = controller.value.aspectRatio > 0 ? controller.value.aspectRatio : 16 / 9;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Center(
+          child: AspectRatio(
+            aspectRatio: ratio,
+            child: GestureDetector(
+              onTap: () {
+                setState(() {
+                  if (controller.value.isPlaying) {
+                    controller.pause();
+                  } else {
+                    controller.play();
+                  }
+                });
+              },
+              child: controller.value.isInitialized
+                  ? VideoPlayer(controller)
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ),
+        // 回放角标(阶段 8d):区别于实时直播
+        Positioned(
+          left: 12,
+          top: 12,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.black54,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.replay_circle_filled, size: 14, color: Colors.white70),
+                SizedBox(width: 4),
+                Text(
+                  '回放',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white70),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

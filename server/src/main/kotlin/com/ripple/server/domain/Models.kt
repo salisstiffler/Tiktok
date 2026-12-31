@@ -242,6 +242,8 @@ data class LiveDto(
     val playUrl: String? = null,
     /** SRS 是否检测到该流正在推流(阶段 9;SRS 不可达时为 false)。 */
     val streaming: Boolean = false,
+    /** 阶段 8d:直播回放 URL(录制完成后可用;未生成时为 null)。 */
+    val replayUrl: String? = null,
     val startedAt: Long,
     val endedAt: Long? = null,
 )
