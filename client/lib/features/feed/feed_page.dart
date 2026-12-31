@@ -251,6 +251,10 @@ class _VideoCard extends StatefulWidget {
 class _VideoCardState extends State<_VideoCard> {
   VideoPlayerController? _controller;
 
+  /// 阶段 8e(首帧/弱网):加载失败标记(驱动重试 UI)与无资产标记(演示数据)。
+  bool _loadFailed = false;
+  bool _noAsset = false;
+
   /// 阶段 8c:观看追踪。
   DateTime? _watchStart;
   double _maxProgress = 0;
@@ -265,7 +269,12 @@ class _VideoCardState extends State<_VideoCard> {
 
   Future<void> _initPlayer() async {
     final url = _playbackUrl(widget.item);
-    if (url == null) return;
+    if (url == null) {
+      // 演示数据无资产/服务未起:占位封面,不给重试。
+      if (mounted) setState(() => _noAsset = true);
+      return;
+    }
+    setState(() => _loadFailed = false);
     final controller = VideoPlayerController.networkUrl(Uri.parse(url));
     try {
       await controller.initialize();
@@ -287,8 +296,9 @@ class _VideoCardState extends State<_VideoCard> {
         if (p > _maxProgress) _maxProgress = p;
       });
     } catch (_) {
-      // 播放源不可用(演示数据无资产/服务未起):保留占位封面。
+      // 弱网/播放源不可用(8e):不再静默吞掉,显示可点重试。
       await controller.dispose();
+      if (mounted) setState(() => _loadFailed = true);
     }
   }
 
@@ -320,15 +330,55 @@ class _VideoCardState extends State<_VideoCard> {
     return url;
   }
 
+  /// 阶段 8e(首帧):视频就绪前先显示封面图,避免黑屏等待。
+  Widget _buildCover() {
+    final cover = widget.item.coverUrl;
+    if (cover == null || cover.isEmpty) return const _VideoPlaceholder();
+    final url =
+        cover.startsWith('http') ? cover : '${AppConfig.apiBaseUrl}$cover';
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => const _VideoPlaceholder(),
+    );
+  }
+
+  /// 阶段 8e(弱网):加载失败时给出重试入口,而不是静默占位。
+  Widget _buildFailureView() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.cloud_off_rounded, size: 48, color: Colors.white70),
+          const SizedBox(height: 12),
+          const Text(
+            '视频加载失败,请检查网络',
+            style: TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _initPlayer,
+            icon: const Icon(Icons.refresh, size: 18),
+            label: const Text('重试'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
     final controller = _controller;
+    final playing = controller != null && controller.value.isInitialized;
+    // 阶段 8e:加载中/缓冲指示(首帧连接,或播放中缓冲卡顿)。
+    final showSpinner =
+        !_loadFailed && !_noAsset && (!playing || controller.value.isBuffering);
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (controller != null && controller.value.isInitialized)
+        if (playing)
           FittedBox(
             fit: BoxFit.cover,
             child: SizedBox(
@@ -338,7 +388,19 @@ class _VideoCardState extends State<_VideoCard> {
             ),
           )
         else
-          const _VideoPlaceholder(),
+          _buildCover(),
+        if (showSpinner)
+          const Center(
+            child: SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: Colors.white70,
+              ),
+            ),
+          ),
+        if (_loadFailed) _buildFailureView(),
         // 底部渐隐,保证文字可读
         const Positioned(
           left: 0,
