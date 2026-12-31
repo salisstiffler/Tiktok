@@ -52,6 +52,28 @@ class UserRepository {
     );
   }
 
+  /// 拉黑对方(幂等;拉黑后对方内容对我隐藏、私信被服务端拒绝)。
+  Future<void> block(String userId) async {
+    await _client.dio.post('/users/$userId/block');
+  }
+
+  /// 解除拉黑。
+  Future<void> unblock(String userId) async {
+    await _client.dio.delete('/users/$userId/block');
+  }
+
+  /// 我拉黑的人列表(分页)。
+  Future<PageResult<User>> listBlocked({String? cursor, int limit = 20}) async {
+    final response = await _client.dio.get(
+      '/users/me/blocks',
+      queryParameters: {'limit': limit, if (cursor != null) 'cursor': cursor},
+    );
+    return PageResult.fromJson<User>(
+      response.data['data'] as Map<String, dynamic>,
+      User.fromJson,
+    );
+  }
+
   /// 更新自己的资料(昵称/简介/头像链接)。
   Future<User> updateMe({String? nickname, String? bio, String? avatarUrl}) async {
     final response = await _client.dio.patch(

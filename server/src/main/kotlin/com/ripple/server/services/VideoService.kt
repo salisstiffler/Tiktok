@@ -22,6 +22,10 @@ class VideoService(
         val isOwner = viewerId != null && viewerId == row.authorId
         if (row.status != "published" && !isOwner) throw NotFoundException("video not found")
         if (row.status == "deleted") throw NotFoundException("video not found")
+        // 阶段 7b:与作者存在拉黑关系 → 对查看者不可见
+        if (viewerId != null && !isOwner && users.isBlockedBetween(viewerId, row.authorId)) {
+            throw NotFoundException("video not found")
+        }
 
         val author = users.findById(row.authorId)?.toDto() ?: throw NotFoundException("author not found")
         return row.toDto(

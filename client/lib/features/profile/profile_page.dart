@@ -224,6 +224,17 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          // 拉黑管理入口(阶段 7b)
+          SizedBox(
+            width: double.infinity,
+            child: TextButton.icon(
+              onPressed: () => context.push('/blocks'),
+              icon: const Icon(Icons.block, size: 18),
+              label: const Text('拉黑的用户'),
+              style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            ),
+          ),
           const SizedBox(height: 32),
           Text(
             '我的作品',

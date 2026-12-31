@@ -58,6 +58,8 @@ data class UserDto(
     val followerCount: Long = 0,
     val followingCount: Long = 0,
     val isFollowed: Boolean = false,
+    /** 阶段 7b:查看者与该用户存在任一方向拉黑(内容互不可见)。 */
+    val isBlocked: Boolean = false,
 )
 
 @Serializable

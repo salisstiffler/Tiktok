@@ -1,6 +1,7 @@
 package com.ripple.server.repositories
 
 import com.ripple.server.db.Follows
+import com.ripple.server.db.UserBlocks
 import com.ripple.server.db.Users
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
@@ -164,6 +165,57 @@ class UserRepository {
             .orderBy(Follows.createdAt to org.jetbrains.exposed.sql.SortOrder.DESC)
             .limit(limit)
             .map { it[Follows.followeeId] }
+            .mapNotNull { id -> Users.selectAll().where { Users.id eq id }.limit(1).firstOrNull()?.toUserRow() }
+    }
+
+    // ---------- 阶段 7b:拉黑 ----------
+
+    /** 幂等:a 拉黑 b(重复拉黑不报错)。 */
+    fun block(bid: Long, targetId: Long) = transaction {
+        val inserted = UserBlocks.insertIgnore {
+            it[UserBlocks.blockerId] = bid
+            it[UserBlocks.blockedId] = targetId
+            it[UserBlocks.createdAt] = System.currentTimeMillis()
+        }
+        inserted.insertedCount > 0
+    }
+
+    fun unblock(bid: Long, targetId: Long) = transaction {
+        UserBlocks.deleteWhere {
+            Op.build {
+                (UserBlocks.blockerId eq bid) and (UserBlocks.blockedId eq targetId)
+            }
+        }
+    }
+
+    /** a 与 b 之间是否存在任一方向的拉黑(用于内容/私信拦截)。 */
+    fun isBlockedBetween(a: Long, b: Long): Boolean = transaction {
+        UserBlocks.selectAll().where {
+            Op.build {
+                ((UserBlocks.blockerId eq a) and (UserBlocks.blockedId eq b)) or
+                    ((UserBlocks.blockerId eq b) and (UserBlocks.blockedId eq a))
+            }
+        }.limit(1).firstOrNull() != null
+    }
+
+    /** a 需要屏蔽的用户 id 集合(含 a 拉黑的 + 拉黑了 a 的;feed/搜索过滤用)。 */
+    fun blockedUserIdSet(a: Long): Set<Long> = transaction {
+        val byMe = UserBlocks.selectAll()
+            .where { UserBlocks.blockerId eq a }
+            .map { it[UserBlocks.blockedId] }.toSet()
+        val byThem = UserBlocks.selectAll()
+            .where { UserBlocks.blockedId eq a }
+            .map { it[UserBlocks.blockerId] }.toSet()
+        byMe + byThem
+    }
+
+    /** 我拉黑的用户列表(按拉黑时间倒序)。 */
+    fun listBlocked(bid: Long, limit: Int): List<UserRow> = transaction {
+        UserBlocks.selectAll()
+            .where { UserBlocks.blockerId eq bid }
+            .orderBy(UserBlocks.createdAt to org.jetbrains.exposed.sql.SortOrder.DESC)
+            .limit(limit)
+            .map { it[UserBlocks.blockedId] }
             .mapNotNull { id -> Users.selectAll().where { Users.id eq id }.limit(1).firstOrNull()?.toUserRow() }
     }
 }

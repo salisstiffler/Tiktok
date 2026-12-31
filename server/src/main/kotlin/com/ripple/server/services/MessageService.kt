@@ -24,6 +24,10 @@ class MessageService(
     fun openConversation(myId: Long, peerId: Long): ConversationDto {
         if (peerId == myId) throw BadRequestException("cannot chat with yourself")
         users.findById(peerId) ?: throw NotFoundException("user not found")
+        // 阶段 7b:任一方向拉黑 → 拒绝新建/进入会话
+        if (users.isBlockedBetween(myId, peerId)) {
+            throw ForbiddenException("cannot chat with a blocked user")
+        }
         val cid = messages.findDirectConversation(myId, peerId)
             ?: messages.createDirectConversation(myId, peerId)
         return conversationDto(cid, myId)
@@ -55,6 +59,12 @@ class MessageService(
         requireMembership(conversationId, senderId)
         if (contentType !in setOf("text", "image")) throw BadRequestException("invalid content type")
         if (content.isBlank() || content.length > 4096) throw BadRequestException("invalid content")
+        // 阶段 7b:发送前拦截拉黑关系(先拉黑后仍可收旧会话历史,但不能再发)
+        messages.peerOf(conversationId, senderId)?.let { peerId ->
+            if (users.isBlockedBetween(senderId, peerId)) {
+                throw ForbiddenException("blocked: cannot send messages")
+            }
+        }
         val row = messages.sendMessage(conversationId, senderId, contentType, content)
         messages.markRead(conversationId, senderId) // 发送方视角已读
         val dto = row.toDto()

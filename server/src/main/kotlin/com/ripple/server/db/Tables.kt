@@ -85,6 +85,15 @@ object Follows : Table("follows") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/** 用户拉黑(V6__blocks.sql)。blockerId 拉黑了 blockedId,单向生效。 */
+object UserBlocks : Table("user_blocks") {
+    val id = long("id").autoIncrement()
+    val blockerId = long("blocker_id").references(Users.id)
+    val blockedId = long("blocked_id").references(Users.id)
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
 object Likes : Table("likes") {
     val id = long("id").autoIncrement()
     val userId = long("user_id").references(Users.id)

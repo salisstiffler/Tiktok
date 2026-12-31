@@ -11,6 +11,7 @@ import '../../features/feed/feed_page.dart';
 import '../../features/inbox/inbox_page.dart';
 import '../../features/live/live_page.dart';
 import '../../features/notifications/notifications_page.dart';
+import '../../features/profile/blocks_page.dart';
 import '../../features/profile/profile_page.dart';
 import '../../features/profile/user_profile_page.dart';
 import '../../features/shell/main_shell.dart';
@@ -95,6 +96,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/notifications',
         builder: (_, __) => const NotificationsPage(),
+      ),
+      GoRoute(
+        path: '/blocks',
+        builder: (_, __) => const BlocksPage(),
       ),
       GoRoute(
         path: '/live',

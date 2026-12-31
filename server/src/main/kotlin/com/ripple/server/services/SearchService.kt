@@ -26,34 +26,44 @@ class SearchService(
     fun searchVideos(query: String, viewerId: Long?, limit: Int, cursor: String?): PageDto<VideoDto> {
         val q = query.trim()
         if (q.isEmpty()) return PageDto(emptyList(), null)
+        val blocked = viewerId?.let { users.blockedUserIdSet(it) } // 阶段 7b
         val (rows, next) = search.searchVideos(q, limit, cursor)
-        return PageDto(rows.map { feed.toFullDto(it, viewerId) }, next)
+        val filtered = if (blocked != null) rows.filter { it.authorId !in blocked } else rows
+        return PageDto(filtered.map { feed.toFullDto(it, viewerId) }, next)
     }
 
     fun searchUsers(query: String, viewerId: Long?, limit: Int): List<UserDto> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        return users.search(q, limit).map { row ->
-            val isFollowed = viewerId != null && viewerId != row.id && users.isFollowing(viewerId, row.id)
-            row.toDto(isFollowed)
-        }
+        val blocked = viewerId?.let { users.blockedUserIdSet(it) } // 阶段 7b:拉黑关系用户不出现在搜索结果
+        return users.search(q, limit)
+            .filter { row -> blocked == null || row.id !in blocked }
+            .map { row ->
+                val isFollowed = viewerId != null && viewerId != row.id && users.isFollowing(viewerId, row.id)
+                row.toDto(isFollowed)
+            }
     }
 
     /** 搜索建议:话题(最多 5)+ 用户(最多 5),视频标题建议留待全文索引。 */
     fun suggest(query: String, viewerId: Long?): List<SearchSuggestDto> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
+        val blocked = viewerId?.let { users.blockedUserIdSet(it) } // 阶段 7b
         val out = mutableListOf<SearchSuggestDto>()
         search.suggestTags(q, 5).forEach { out += SearchSuggestDto("hashtag", it.tag) }
-        users.search(q, 5).forEach { out += SearchSuggestDto("user", it.username) }
+        users.search(q, 5)
+            .filter { row -> blocked == null || row.id !in blocked }
+            .forEach { out += SearchSuggestDto("user", it.username) }
         return out
     }
 
     fun tagVideos(tag: String, viewerId: Long?, limit: Int): PageDto<VideoDto> {
         val t = tag.trim().trimStart('#').lowercase()
         if (t.isEmpty()) return PageDto(emptyList(), null)
+        val blocked = viewerId?.let { users.blockedUserIdSet(it) } // 阶段 7b
         val rows = search.videosByTag(t, limit)
-        return PageDto(rows.map { feed.toFullDto(it, viewerId) }, null)
+        val filtered = if (blocked != null) rows.filter { it.authorId !in blocked } else rows
+        return PageDto(filtered.map { feed.toFullDto(it, viewerId) }, null)
     }
 
     fun popularTags(limit: Int): List<HashtagDto> =

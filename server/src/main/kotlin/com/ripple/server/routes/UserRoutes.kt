@@ -56,4 +56,20 @@ fun Route.userRoutes(services: AppServices) {
     get("/users/{id}/following") {
         call.respond(ApiResponse.success(services.userService.following(call.userPathId(), call.limitParam())))
     }
+
+    // ---------- 阶段 7b:拉黑 ----------
+
+    get("/users/me/blocks") {
+        call.respond(ApiResponse.success(services.userService.listBlocked(call.currentUserId(), call.limitParam())))
+    }
+
+    post("/users/{id}/block") {
+        services.userService.block(call.currentUserId(), call.userPathId())
+        call.respond(ApiResponse.success(mapOf("isBlocked" to true)))
+    }
+
+    delete("/users/{id}/block") {
+        services.userService.unblock(call.currentUserId(), call.userPathId())
+        call.respond(ApiResponse.success(mapOf("isBlocked" to false)))
+    }
 }

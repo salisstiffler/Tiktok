@@ -23,7 +23,9 @@ class UserService(
     fun profile(id: Long, viewerId: Long?): UserDto {
         val user = users.findById(id) ?: throw NotFoundException("user not found")
         val isFollowed = viewerId != null && viewerId != id && users.isFollowing(viewerId, id)
-        return user.toDto(isFollowed)
+        // 阶段 7b:任一方向拉黑 → 主页标记不可见(客户端隐藏视频/关注/私信入口)
+        val isBlocked = viewerId != null && viewerId != id && users.isBlockedBetween(viewerId, id)
+        return user.toDto(isFollowed, isBlocked)
     }
 
     fun updateProfile(userId: Long, request: UpdateProfileRequest) {
@@ -67,8 +69,12 @@ class UserService(
     }
 
     fun videosOf(userId: Long, viewerId: Long?, limit: Int): PageDto<VideoDto> {
-        val rows = videos.listByAuthor(userId, limit)
         val author = users.findById(userId)?.toDto() ?: throw NotFoundException("user not found")
+        // 阶段 7b:与查看者存在拉黑 → 视频列表对查看者不可见(返回空)
+        if (viewerId != null && viewerId != userId && users.isBlockedBetween(viewerId, userId)) {
+            return PageDto(emptyList(), null)
+        }
+        val rows = videos.listByAuthor(userId, limit)
         val items = rows.map { row ->
             row.toDto(
                 author = author,
@@ -76,5 +82,24 @@ class UserService(
             )
         }
         return PageDto(items, null)
+    }
+
+    // ---------- 阶段 7b:拉黑 ----------
+
+    /** 拉黑(幂等);拉黑后双方内容互不可见、私信拒绝。 */
+    fun block(viewerId: Long, targetId: Long) {
+        if (viewerId == targetId) throw BadRequestException("cannot block yourself")
+        users.findById(targetId) ?: throw NotFoundException("user not found")
+        users.block(viewerId, targetId)
+    }
+
+    fun unblock(viewerId: Long, targetId: Long) {
+        users.unblock(viewerId, targetId)
+    }
+
+    /** 我拉黑的用户列表。 */
+    fun listBlocked(viewerId: Long, limit: Int): PageDto<UserDto> {
+        val rows = users.listBlocked(viewerId, limit)
+        return PageDto(rows.map { it.toDto() }, null)
     }
 }

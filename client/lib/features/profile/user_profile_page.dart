@@ -30,6 +30,8 @@ class _UserProfilePageState extends ConsumerState<UserProfilePage> {
   String? _error;
   bool _following = false;
   bool _followBusy = false;
+  bool _blocked = false;
+  bool _blockBusy = false;
   String? _myId;
 
   @override
@@ -49,6 +51,7 @@ class _UserProfilePageState extends ConsumerState<UserProfilePage> {
       setState(() {
         _user = user;
         _following = user.isFollowed;
+        _blocked = user.isBlocked;
         _loading = false;
       });
       // 本人 id 用于隐藏关注/私信按钮
@@ -88,6 +91,7 @@ class _UserProfilePageState extends ConsumerState<UserProfilePage> {
         followerCount: user.followerCount + (newFollowing ? 1 : -1),
         followingCount: user.followingCount,
         isFollowed: newFollowing,
+        isBlocked: user.isBlocked,
       );
     });
     try {
@@ -107,6 +111,57 @@ class _UserProfilePageState extends ConsumerState<UserProfilePage> {
       }
     } finally {
       if (mounted) setState(() => _followBusy = false);
+    }
+  }
+
+  /// 拉黑/解除拉黑(阶段 7b):解除后刷新页面恢复可见性。
+  Future<void> _toggleUserBlock() async {
+    final user = _user;
+    if (user == null || _blockBusy) return;
+    final unblocking = _blocked;
+    if (!unblocking) {
+      // 拉黑需要二次确认
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: Text('拉黑 @${user.username}?'),
+          content: const Text(
+            '拉黑后对方将看不到你的作品,双方不能再私信。你可以在「我的-拉黑的用户」中解除。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('拉黑'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() => _blockBusy = true);
+    try {
+      final repo = ref.read(userRepositoryProvider);
+      if (unblocking) {
+        await repo.unblock(user.id);
+      } else {
+        await repo.block(user.id);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(unblocking ? '已解除拉黑' : '已拉黑该用户')),
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorText(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _blockBusy = false);
     }
   }
 
@@ -207,37 +262,82 @@ class _UserProfilePageState extends ConsumerState<UserProfilePage> {
             ],
           ),
           const SizedBox(height: 20),
-          if (!_isSelf(user.id))
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _followBusy ? null : _toggleFollow,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _following
-                          ? AppColors.surface
-                          : AppColors.primary,
-                      foregroundColor: _following
-                          ? AppColors.textPrimary
-                          : Colors.white,
-                    ),
-                    child: Text(_following ? '已关注' : '关注'),
-                  ),
+          if (!_isSelf(user.id)) ...[
+            if (_blocked) ...[
+              // 拉黑横幅(阶段 7b):隐藏关注/私信,提供解除入口
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.secondary),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _openChat,
-                    icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                    label: const Text('私信'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.secondary,
-                      side: const BorderSide(color: AppColors.secondary),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.block, size: 18, color: AppColors.secondary),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '你已拉黑该用户,对方内容与私信不可用',
+                            style: TextStyle(color: AppColors.textSecondary),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton(
+                        onPressed: _blockBusy ? null : _toggleUserBlock,
+                        child: const Text('解除拉黑'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _followBusy ? null : _toggleFollow,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _following
+                            ? AppColors.surface
+                            : AppColors.primary,
+                        foregroundColor: _following
+                            ? AppColors.textPrimary
+                            : Colors.white,
+                      ),
+                      child: Text(_following ? '已关注' : '关注'),
                     ),
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _openChat,
+                      icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                      label: const Text('私信'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.secondary,
+                        side: const BorderSide(color: AppColors.secondary),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: '拉黑',
+                    onPressed: _blockBusy ? null : _toggleUserBlock,
+                    icon: const Icon(Icons.block, size: 20),
+                    color: AppColors.textSecondary,
+                  ),
+                ],
+              ),
+          ],
           const SizedBox(height: 24),
           const Text(
             '作品',
