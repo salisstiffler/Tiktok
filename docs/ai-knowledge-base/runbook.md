@@ -113,6 +113,7 @@ java server/tools/FeedLoadTest.java http://127.0.0.1:18080 <durationSec> <concur
 | Web 直播间黑屏/无画面 | 确认 mpegts.min.js 已加载(devtools Network);SRS 8088 可达;浏览器自动播放策略要求静音起播,点"开启声音" |
 
 ## 部署(生产,概要)
+> 完整拓扑 / 多区域演进 / 容量规划 / SLO 见 `docs/04-deployment.md`。
 1. 构建镜像:`docker build -t ripple/server:$(git rev-parse --short HEAD) server/`
 2. 运行迁移:启动时 Flyway 自动执行(需评审记录)
 3. 滚动更新:逐副本替换,健康检查通过才计入
